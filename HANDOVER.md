@@ -110,7 +110,7 @@ record's ocean share (the baseline) shifts here.
 
 ## 5. The score
 
-Grid: area −79.5…−74.5 E, 16…20 N, cell 0.01° (~0.6 NM). Regions: South coast, Morant Cays, Portland, Ocho Rios, Montego Bay (with Falmouth), Negril. A square belongs to its nearest bank's region (`bank_region`).
+Grid: area −79.5…−74.5 E, 16…20 N, cell 0.01° (~0.6 NM). Regions: South coast, Morant Cays, Portland, Ocho Rios, Montego Bay (with Falmouth), Negril. A square belongs to its nearest bank's region (`bank_region`). Each area's rating is the class of its best square (`areas` in `meta.json`); top spots need a score of 0.5, so an area can have a rating but no numbered spot.
 
 Each signal becomes 0–1 by distance (Gaussian falloff, widths in `SIGMA_NM`), then a weighted blend
 (`WEIGHTS`, renormalised over whichever signals are available that day):
