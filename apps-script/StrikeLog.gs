@@ -43,6 +43,11 @@ const STRIKELOG = {
   BOX: {south: 15.5, north: 20.5, west: -80, east: -73.5},
 };
 
+/** Text typed by people: never lets it start with a character that Sheets would run as a formula (= + - @). */
+function strikeLogText_(v, max) {
+  return String(v || '').replace(/[\u0000-\u001f<>]/g, ' ').replace(/^[\s=+\-@']+/, '').slice(0, max);
+}
+
 function strikeLogRoute_(e) {
   const q = (e && e.parameter) || {};
   const json = o => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
@@ -70,7 +75,7 @@ function strikeLogRoute_(e) {
   let wt = '';
   if (q.wt !== undefined && String(q.wt) !== '') { wt = Math.round(Number(q.wt) * 10) / 10; if (!(wt > 0 && wt <= 20000)) return json({ok: false, error: 'weight must be 0–20,000 lb'}); }
   const species = STRIKELOG.SPECIES.indexOf(String(q.species)) >= 0 ? String(q.species) : 'Other';
-  const note = String(q.note || '').replace(/[\u0000-\u001f<>]/g, ' ').slice(0, 120);
+  const note = strikeLogText_(q.note, 120);
   const id = String(q.id || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 40);
   let when = new Date(String(q.time || ''));
   if (isNaN(when.getTime()) || Math.abs(when.getTime() - Date.now()) > 7 * 86400000) when = new Date();
@@ -132,7 +137,7 @@ function strikeLogBoat_(props, code) {
 
 /** A captain creates a code for their boat. Names are unique: a duplicate is told who to ask for the code. */
 function strikeLogCreateBoat_(props, name, by, type) {
-  const clean = v => String(v || '').replace(/[\u0000-\u001f<>"]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const clean = v => strikeLogText_(String(v || '').replace(/"/g, ' ').replace(/\s+/g, ' '), 40).trim();
   name = clean(name); by = clean(by);
   if (name.length < 2) return {ok: false, error: 'enter the boat name'};
   if (by.length < 2) return {ok: false, error: 'enter your name'};

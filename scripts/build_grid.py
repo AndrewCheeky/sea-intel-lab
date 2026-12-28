@@ -12,7 +12,7 @@ releases, and writes a relative score for every ~0.6 NM square south of Kingston
 The score is a RELATIVE ranking of conditions, not a probability and not a fish forecast.
 """
 import io, json, math, os, re, sys, time, urllib.error, urllib.request, urllib.parse, csv
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -28,6 +28,11 @@ CELL = 0.01
 WEIGHTS = dict(drop=.27, front=.27, release=.18, zoo=.12, temp=.12, conv=.04)
 DROP_BOOST = .30          # comparison version: the drop-off lifts the daily signals by up to 30% instead of scoring on its own
 SIGMA_NM = dict(drop=2.0, front=2.5, release=3.0, zoo=2.5, conv=3.0, temp=3.0)
+# Trial version (track record only, never shown): zooplankton reaches wider and counts half (its data is ~15 NM wide),
+# temperature counts once (no line-up or cool-side bonus), and the picture is averaged with the two days before.
+TRIAL_ZOO = dict(sigma=8.0, weight=.06)
+DAY_RATING_MIN_DAYS = 14   # days of saved strength needed before a day is called strong, average or weak
+FISHING_H = (5.5, 18.0)    # hours boats fish, Jamaica time (UTC-5 all year)
 ALIGN_BONUS = .06      # a temperature break lining up with the drop-off or the colour change
 COOL_BONUS = .04       # the cooler side of a break (water a little cooler than around it)
 COMFORT_C = (23.0, 30.5)   # outside this, scores are lowered
@@ -406,6 +411,46 @@ def read_releases(logs):
     return out
 
 
+# ---------------- earlier builds (history branch)
+def past_snapshots():
+    """Earlier builds that saved the day's strength, oldest first (light: only what the build needs)."""
+    hist = Path(os.getenv('HISTORY_DIR', ROOT / 'history')) / 'grids'; out = []
+    since = (datetime.now(timezone.utc) - timedelta(days=61)).strftime('%Y%m%d')
+    for f in sorted(hist.glob('*.json')) if hist.exists() else []:
+        if f.name[:8] < since: continue
+        try: d = json.loads(f.read_text())
+        except Exception: continue
+        if d.get('strength') is not None and d.get('area') == AREA:
+            out.append(dict(day=ja_day(parse_time(d['built_utc'])), strength=d['strength'], trial_day=d.get('trial_day')))
+    return out
+
+
+def ja_day(t): return (t - timedelta(hours=5)).date()
+
+
+def past_days(past, n):
+    """The last build of each of the n days before today (Jamaica time)."""
+    today = ja_day(datetime.now(timezone.utc)); last = {d['day']: d for d in past}
+    return [last[today - timedelta(days=k)] for k in range(1, n + 1) if today - timedelta(days=k) in last]
+
+
+def cells_grid(cells, rest):
+    g = np.full(GLAT.shape, float(rest))
+    for i, j, v in cells: g[i, j] = v / 1000
+    return g
+
+
+def to_cells(a): return [[int(i), int(j), int(round(float(a[i, j]) * 1000))] for i, j in zip(*np.nonzero(a >= .32))]
+
+
+def day_rating(strength, past):
+    """Strong / Average / Weak against the last 60 days, once enough days are saved."""
+    days = [d['strength'] for d in past_days(past, 60)]
+    if len(days) < DAY_RATING_MIN_DAYS: return {'rating': None, 'days': len(days), 'need': DAY_RATING_MIN_DAYS}
+    lo, hi = np.percentile(days, [33.3, 66.7])
+    return {'rating': 'Strong' if strength > hi else 'Weak' if strength < lo else 'Average', 'days': len(days), 'need': DAY_RATING_MIN_DAYS}
+
+
 # ---------------- build
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -484,6 +529,9 @@ def main():
     used_dyn = {k: v for k, v in used.items() if k != 'drop'}
     boost = sum(used_dyn[k] / max(sum(used_dyn.values()), 1e-6) * s[k] for k in used_dyn) if used_dyn else np.zeros(GLAT.shape)
     boost = boost * (1 + DROP_BOOST * s['drop'])
+    used_tr = dict(used); s_tr = dict(s)
+    if 'zoo' in used_tr: used_tr['zoo'] = TRIAL_ZOO['weight']; s_tr['zoo'] = gauss(d_zoo, TRIAL_ZOO['sigma'])
+    trial = sum(used_tr[k] / sum(used_tr.values()) * s_tr[k] for k in used_tr) + SIGHT_BONUS * s_sight
     score = score + SIGHT_BONUS * s_sight; alt = alt + SIGHT_BONUS * s_sight; boost = boost + SIGHT_BONUS * s_sight
     if breaks:                                              # break lining up with the drop-off or the colour change
         score = score + ALIGN_BONUS * s['temp'] * np.maximum(s['drop'], s['front'])
@@ -494,7 +542,7 @@ def main():
         score = score + COOL_BONUS * cool; boost = boost + COOL_BONUS * cool
         lo, hi = COMFORT_C
         comfy = np.where((sst < lo) | (sst > hi), .7, 1.0)
-        score = score * comfy; boost = boost * comfy
+        score = score * comfy; boost = boost * comfy; trial = trial * comfy
 
     # no score on land or within 0.5 NM of it
     land = np.zeros(GLAT.shape, bool)
@@ -509,12 +557,16 @@ def main():
     mask = binary_dilation(land, iterations=1)
     if BANKS:                                               # only the waters around the banks
         mask |= dist_to_points([(b['lat'], b['lon']) for b in BANKS]) > BANK_REACH_NM
-    score[mask] = 0; alt[mask] = 0; boost[mask] = 0
+    score[mask] = 0; alt[mask] = 0; boost[mask] = 0; trial[mask] = 0
     # Information-only water (nearest bank is Pedro) is measured against the best fishing-area square, so it never moves the others
     pts = lambda bs: dist_to_points([(b['lat'], b['lon']) for b in bs])
     info = (pts([b for b in BANKS if b.get('info')]) < pts(plan_banks())) & ~mask
     scale = lambda a: np.minimum(a / max(a[~info].max(), 1e-6), 1)
-    score, alt, boost = scale(score), scale(alt), scale(boost)
+    # How strong the day is: the best 1% of fishing squares BEFORE everything is measured against the day's best square
+    ranked = np.sort(score[(score > 0) & ~info]); strength = round(float(ranked[-max(1, len(ranked) // 100):].mean()), 4) if len(ranked) else 0.0
+    score, alt, boost, trial_day = scale(score), scale(alt), scale(boost), scale(trial)
+    past = past_snapshots()
+    trial = scale(np.mean([trial_day] + [cells_grid(d['trial_day'], .16) * ~mask for d in past_days(past, 2) if d.get('trial_day')], axis=0))
 
     classes = [(.9, 'Highest'), (.77, 'High'), (.62, 'Good'), (.47, 'Medium'), (.32, 'Low')]
     feats = []
@@ -572,7 +624,8 @@ def main():
     for i, j in zip(*np.nonzero((score >= .32) & ~info)):
         reg = region_of(float(GLAT[i, j]), float(GLON[i, j])); best[reg] = max(best.get(reg, 0), float(score[i, j]))
     for reg, v in best.items(): meta['areas'][reg] = next(c for t, c in classes if v >= t)
-    log('area ratings:', meta['areas'])
+    meta['day'] = day_rating(strength, past)
+    log('area ratings:', meta['areas'], 'day:', meta['day'], 'strength', strength)
     log('inputs used:', sources)
     (OUT / 'grid.json').write_text(json.dumps(dict(area=AREA, cell=CELL, rows=rows), separators=(',', ':')))
     (OUT / 'top-spots.json').write_text(json.dumps(top, indent=1))
@@ -629,7 +682,7 @@ def main():
     log('confidence:', {k: v['level'] for k, v in conf.items()})
     (OUT / 'confidence.json').write_text(json.dumps(conf, indent=1))
     # this build's grid, kept for the track record (scores ×1000 for every shaded square)
-    score[info] = 0; alt[info] = 0; boost[info] = 0         # information-only water stays out of the track record
+    score[info] = 0; alt[info] = 0; boost[info] = 0; trial[info] = 0; trial_day[info] = 0         # information-only water stays out of the track record
     ocean = int(np.count_nonzero(score > 0))
     shaded = [[int(i), int(j), int(round(float(score[i, j]) * 1000))] for i, j in zip(*np.nonzero(score >= .32))]
     shaded_alt = [[int(i), int(j), int(round(float(alt[i, j]) * 1000))] for i, j in zip(*np.nonzero(alt >= .32))]
@@ -637,7 +690,8 @@ def main():
     log('drop-off as booster: %d of %d shaded squares are High+ (now: %d)' % (sum(1 for c in shaded_boost if c[2] >= 770), len(shaded_boost),
         int((score >= .77).sum())))
     (OUT / 'snapshot.json').write_text(json.dumps(dict(built_utc=built, area=AREA, cell=CELL, ocean_cells=ocean, cells=shaded,
-                                                       variants={'no_temp': shaded_alt, 'drop_boost': shaded_boost}), separators=(',', ':')))
+                                                       strength=strength, trial_day=to_cells(trial_day),
+                                                       variants={'no_temp': shaded_alt, 'drop_boost': shaded_boost, 'trial': to_cells(trial)}), separators=(',', ':')))
     track_record(logs)
     log(f'{len(feats)} squares, top spots {[(t["lat"], t["lon"]) for t in top]}, sources {sources}')
 
@@ -679,9 +733,9 @@ AFAI_HOST = 'https://cwcgom.aoml.noaa.gov/erddap/griddap/'
 WEED_MIN = 1.2e-3          # how far above the surrounding water a pixel must be to count as weed (about the top 1%)
 
 
-def afai(dataset, stride=1):
+def afai(dataset, stride=1, when='last'):
     W, E, S, N = MAP_EXTENT
-    url = f'{AFAI_HOST}{dataset}.csv?AFAI[last][({S}):{stride}:({N})][({W}):{stride}:({E})]'
+    url = f'{AFAI_HOST}{dataset}.csv?AFAI[{when}][({S}):{stride}:({N})][({W}):{stride}:({E})]'
     rows = [l.split(',') for l in fetch(url, timeout=180).decode().splitlines()[2:]]
     rows = [r for r in rows if len(r) >= 4]
     lat = np.array(sorted({float(r[1]) for r in rows})); lon = np.array(sorted({float(r[2]) for r in rows}))
@@ -741,6 +795,8 @@ def read_weed(depth):
 def read_clear_sky(depth):
     """Share of open water each region's satellites could see on the latest day (the rest was cloud or glare)."""
     date, lat, lon, a = afai('noaa_aoml_atlantic_oceanwatch_AFAI_1D', stride=2)
+    if np.isfinite(a).mean() < .01:                     # an empty image hasn't arrived yet: that isn't cloud, so use the day before
+        log('clear sky:', date, 'is empty, using the day before'); date, lat, lon, a = afai('noaa_aoml_atlantic_oceanwatch_AFAI_1D', stride=2, when='last-1')
     LA, LO, ok = water_mask(lat, lon, depth)
     out = {}
     for reg in REGIONS:
@@ -771,7 +827,7 @@ def confidence(chl_meta, clear, have_sst, logs, sst_age=0):
             else: why.append('Satellites had a clear view')
         if not have_sst: pts -= 1; why.append('Water temperature is missing this update')
         elif sst_age: why.append(f'Some water temperatures are up to {math.ceil(sst_age)} hours old')
-        recent = [r for r in logs if region_of(r['lat'], r['lon']) == reg and 0 <= (now - r['when']).total_seconds() < 24 * 3600 and r['species'] != 'No strikes here']
+        recent = [r for r in logs if (shared_exact(r) or shared_bank(r)) and region_of(r['lat'], r['lon']) == reg and 0 <= (now - r['when']).total_seconds() < 24 * 3600 and r['species'] != 'No strikes here']
         if recent: pts += 1; why.append('Boats reported fish or bait here in the last day')
         if age is not None and age < 3 and not any('missing' in w or 'Cloud' in w for w in why): why.insert(0, 'Fresh water colour data')
         out[reg] = {'level': 'Good' if pts >= 3 else 'Fair' if pts == 2 else 'Poor', 'why': why}
@@ -791,11 +847,13 @@ def track_record(logs):
             d['lookup_alt'] = {(c[0], c[1]): c[2] / 1000 for c in alt} if alt is not None else None
             bst = (d.get('variants') or {}).get('drop_boost')
             d['lookup_boost'] = {(c[0], c[1]): c[2] / 1000 for c in bst} if bst is not None else None
+            tri = (d.get('variants') or {}).get('trial')
+            d['lookup_trial'] = {(c[0], c[1]): c[2] / 1000 for c in tri} if tri is not None else None
             snaps.append(d)
         except Exception as e:
             log('bad snapshot', f.name, e)
     cls_of = lambda v: next((c for t, c in [(.9, 'Highest'), (.77, 'High'), (.62, 'Good'), (.47, 'Medium'), (.32, 'Low')] if v >= t), 'Not shaded')
-    entries, cover_hi, cover_good, alt_cover, boost_cover = [], [], [], [], []
+    entries, cover_hi, cover_good, alt_cover, boost_cover, trial_cover = [], [], [], [], [], []
     for r in sorted((x for x in logs if not is_sighting(x)), key=lambda x: x['when']):   # sightings aren't strikes or quiet spots
         before = [s for s in snaps if s['t'] < r['when'] and (r['when'] - s['t']).total_seconds() < 36 * 3600]
         e = dict(date=r['when'].strftime('%Y-%m-%dT%H:%MZ'), species=r['species'], count=r['count'], strike=is_strike(r), region=region_of(r['lat'], r['lon']),
@@ -819,6 +877,9 @@ def track_record(logs):
             vb = s['lookup_boost'].get((i, j), 0.0); e.update(score_boost=round(vb, 2), cls_boost=cls_of(vb))
             n = max(s['ocean_cells'], 1)
             boost_cover.append((sum(1 for x in s['lookup_boost'].values() if x >= .77) / n, sum(1 for x in s['lookup_boost'].values() if x >= .62) / n))
+        if s.get('lookup_trial') is not None:
+            e.update(score_trial=round(s['lookup_trial'].get((i, j), 0.0), 2)); n = max(s['ocean_cells'], 1)
+            trial_cover.append((sum(1 for x in s['lookup_trial'].values() if x >= .77) / n, sum(1 for x in s['lookup_trial'].values() if x >= .62) / n))
         n = max(s['ocean_cells'], 1)
         cover_hi.append(sum(1 for x in s['lookup'].values() if x >= .77) / n)
         cover_good.append(sum(1 for x in s['lookup'].values() if x >= .62) / n)
@@ -834,7 +895,9 @@ def track_record(logs):
                entries=[{k: v for k, v in e.items() if k != 'public'} for e in entries if e['public']][-50:],   # private logs count but aren't listed
                comparison=compare(sc, alt_cover),
                booster=compare_boost(sc, boost_cover),
-               by_region={reg: dict(scored=sum(1 for e in st if e['region'] == reg), high_plus=sum(1 for e in st if e['region'] == reg and e['score'] >= .77))
+               trial=compare_trial(sc, trial_cover), feeding=feeding_test([e for e in entries if e['strike']]),
+               by_region={reg: dict(scored=sum(1 for e in st if e['public'] and e['region'] == reg),            # shared logs only: a small area would give a private spot away
+                                    high_plus=sum(1 for e in st if e['public'] and e['region'] == reg and e['score'] >= .77))
                           for reg in REGIONS})
     (OUT / 'track-record.json').write_text(json.dumps(out, indent=1))
     log('track record:', {k: out[k] for k in ('snapshots', 'strikes', 'quiet', 'area_share', 'not_scored', 'private_logs')})
@@ -860,6 +923,53 @@ def compare_boost(scored, cover):
                             quiet_below_good=sum(e[key] < .62 for e in qu))
     return dict(strikes=len(st), quiet=len(qu), now=side('score'), booster=side('score_boost'),
                 area_share_booster=dict(high_plus=avg([a for a, _ in cover]), good_plus=avg([b for _, b in cover])))
+
+
+def compare_trial(scored, cover):
+    """Now vs the trial version, over logs scored by grids that kept both versions."""
+    both = [e for e in scored if 'score_trial' in e]
+    st = [e for e in both if e['strike']]; qu = [e for e in both if not e['strike']]
+    avg = lambda xs: round(sum(xs) / len(xs), 3) if xs else None
+    side = lambda key: dict(strikes_high_plus=sum(e[key] >= .77 for e in st), strikes_good_plus=sum(e[key] >= .62 for e in st),
+                            quiet_below_good=sum(e[key] < .62 for e in qu))
+    return dict(strikes=len(st), quiet=len(qu), now=side('score'), trial=side('score_trial'),
+                area_share_trial=dict(high_plus=avg([a for a, _ in cover]), good_plus=avg([b for _, b in cover])))
+
+
+def moon_alt(t, lat=17.95, lon=-76.8):
+    """Moon height (radians): the same formulas as web/sky.js."""
+    r = math.radians; d = t.timestamp() / 86400 - .5 + 2440588 - 2451545; e = r(23.4397)
+    L, M, F = r(218.316 + 13.176396 * d), r(134.963 + 13.064993 * d), r(93.272 + 13.229350 * d)
+    l, b = L + r(6.289) * math.sin(M), r(5.128) * math.sin(F)
+    ra = math.atan2(math.sin(l) * math.cos(e) - math.tan(b) * math.sin(e), math.cos(l))
+    dec = math.asin(math.sin(b) * math.cos(e) + math.cos(b) * math.sin(e) * math.sin(l))
+    H = r(280.16 + 360.9856235 * d) + r(lon) - ra
+    return math.asin(math.sin(r(lat)) * math.sin(dec) + math.cos(r(lat)) * math.cos(dec) * math.cos(H))
+
+
+def feeding_periods(day):
+    """Major (2 h) and minor (1 h) periods touching one Jamaica day, as (start, end)."""
+    t0 = datetime(day.year, day.month, day.day, 5, tzinfo=timezone.utc) - timedelta(hours=3); step = timedelta(minutes=5); out = []
+    h = [moon_alt(t0 + k * step) for k in range(361)]
+    for k in range(1, 360):
+        t = t0 + k * step
+        if (h[k] > h[k - 1] and h[k] >= h[k + 1]) or (h[k] < h[k - 1] and h[k] <= h[k + 1]): out.append((t - timedelta(hours=1), t + timedelta(hours=1)))
+        if (h[k] < 0) != (h[k + 1] < 0): out.append((t - timedelta(minutes=30), t + timedelta(minutes=30)))
+    return out
+
+
+def feeding_test(strikes):
+    """Do strikes fall in the moon feeding periods more than chance? A plain tally of strikes in fishing
+    hours, against the share of fishing hours those periods cover on the same days."""
+    n = hit = 0; share = []
+    for e in strikes:
+        t = parse_time(e['date']); day = ja_day(t); h = ((t - timedelta(hours=5)).hour + t.minute / 60)
+        if not FISHING_H[0] <= h < FISHING_H[1]: continue
+        P = feeding_periods(day); inside = lambda x: any(a <= x < b for a, b in P)
+        base = datetime(day.year, day.month, day.day, 5, tzinfo=timezone.utc)
+        slots = [base + timedelta(hours=FISHING_H[0], minutes=10 * k) for k in range(int((FISHING_H[1] - FISHING_H[0]) * 6))]
+        n += 1; hit += inside(t); share.append(sum(map(inside, slots)) / len(slots))
+    return dict(strikes=n, in_period=hit, by_chance=round(sum(share) / n, 2) if n else None)
 
 
 # ---------------- best times: tide turns and current turns (sun and moon are worked out on the phone)
