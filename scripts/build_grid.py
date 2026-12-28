@@ -218,6 +218,15 @@ def bank_region(b):
     return 'North & west'
 
 
+def add_extra_banks(banks):
+    """The Sea Intelligence banks plus the lab's own (data/extra-banks.json). A lab bank is skipped once the
+    Sea Intelligence list has one with the same key or name."""
+    f = DATA / 'extra-banks.json'
+    if not f.exists(): return banks
+    have = {str(b.get(k, '')).strip().lower() for b in banks for k in ('key', 'name')}
+    return banks + [b for b in json.loads(f.read_text()) if b['key'].lower() not in have and b['name'].lower() not in have]
+
+
 def region_of(lat, lon):
     if not BANKS: return REGIONS[0]
     return bank_region(min(BANKS, key=lambda b: nm_between(lat, lon, b['lat'], b['lon'])))
@@ -354,9 +363,9 @@ def main():
     reasons, sources = {}, {}
     global BANKS
     try:
-        banks_raw = fetch(BASE + 'banks.json'); BANKS = [b for b in json.loads(banks_raw) if 'lat' in b and 'lon' in b]
+        BANKS = add_extra_banks([b for b in json.loads(fetch(BASE + 'banks.json')) if 'lat' in b and 'lon' in b])
     except Exception as e:
-        log('banks unavailable:', e); banks_raw = None
+        log('banks unavailable:', e)
     # chlorophyll front + zooplankton
     try:
         white, pink = read_map_layers(); sources['chlorophyll'] = 'traced from chlorophyll-latest.png'
@@ -524,7 +533,7 @@ def main():
     (OUT / 'releases.json').write_text(json.dumps(pub_rel, indent=1))
     (OUT / 'meta.json').write_text(json.dumps(meta, indent=1))
     (OUT / 'coast.geojson').write_text(json.dumps(coast, separators=(',', ':')))
-    if banks_raw: (OUT / 'banks.json').write_bytes(banks_raw)
+    if BANKS: (OUT / 'banks.json').write_text(json.dumps(BANKS, indent=1))
     try:
         (OUT / 'contours.geojson').write_text(json.dumps(contours_geojson(depth), separators=(',', ':')))
     except Exception as e:

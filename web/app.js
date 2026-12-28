@@ -29,7 +29,7 @@
   const topMarkers = {};
   const key = (la, lo) => `${Math.floor((la - area.south) / cellDeg)}|${Math.floor((lo - area.west) / cellDeg)}`;
   const CLASSES = [[.9, 'Highest'], [.77, 'High'], [.62, 'Good'], [.47, 'Medium'], [.32, 'Low']];
-  const VIEWS = {south: [[17.45, -77.45], [18.0, -76.25]], morant: [[17.15, -76.4], [17.7, -75.55]], portland: [[17.85, -76.95], [18.75, -75.5]],
+  const VIEWS = {south: [[17.45, -77.45], [18.0, -76.25]], morant: [[17.1, -76.4], [17.8, -75.25]], portland: [[17.85, -76.95], [18.75, -75.5]],
                  north: [[18.2, -78.6], [18.8, -76.6]], all: [[16.6, -78.9], [19.2, -75.2]]};
 
   async function getJSON(u) { const r = await fetch(u, {cache: 'no-cache'}); if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }
