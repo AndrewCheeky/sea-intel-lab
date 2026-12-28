@@ -615,7 +615,7 @@
     const spot = topSpots.find(t => t.region === reg && t.rank === 1);
     if (!spot) {                                               // never show another area's spot as if it were this one's
       const el = $('plan'); el.hidden = false; el.onclick = null;
-      el.innerHTML = `<span class="k">Today's plan</span><b>${esc(reg)}</b>: no spot stands out here right now.`; return;
+      el.innerHTML = `<span class="k">Today's plan</span><b>${esc(reg)}${meta.areas && meta.areas[reg] ? ` (${esc(meta.areas[reg])})` : ''}</b>: no spot stands out here right now.`; return;
     }
     const rating = (CLASSES.find(c => spot.score >= c[0]) || [])[1];
     // where

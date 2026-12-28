@@ -566,6 +566,12 @@ def main():
     # public: when it was built and how fresh the sea data is – nothing about how the score is made
     meta = dict(built_utc=built, sea_date=chl_meta.get('observation_date'), releases_used=len(rel),
                 note='A guide to where to start looking, not a promise of fish. Not for navigation.')
+    # each area's rating = the class of its best square, so an area with no top spot still gets one
+    meta['areas'] = {reg: 'Not shaded' for reg in REGIONS}; best = {}
+    for i, j in zip(*np.nonzero((score >= .32) & ~info)):
+        reg = region_of(float(GLAT[i, j]), float(GLON[i, j])); best[reg] = max(best.get(reg, 0), float(score[i, j]))
+    for reg, v in best.items(): meta['areas'][reg] = next(c for t, c in classes if v >= t)
+    log('area ratings:', meta['areas'])
     log('inputs used:', sources)
     (OUT / 'grid.json').write_text(json.dumps(dict(area=AREA, cell=CELL, rows=rows), separators=(',', ':')))
     (OUT / 'top-spots.json').write_text(json.dumps(top, indent=1))
