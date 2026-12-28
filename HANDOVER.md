@@ -110,7 +110,7 @@ record's ocean share (the baseline) shifts here.
 
 ## 5. The score
 
-Grid: area −79.5…−74.5 E, 16…20 N, cell 0.01° (~0.6 NM). Regions: South coast, Morant Cays, Portland, Ocho Rios, Montego Bay (with Falmouth), Negril. A square belongs to its nearest bank's region (`bank_region`). Each area's rating is the class of its best square (`areas` in `meta.json`); top spots need a score of 0.5, so an area can have a rating but no numbered spot.
+Grid: area −79.5…−74.5 E, 16…20 N, cell 0.01° (~0.6 NM). Regions: South coast, Morant Cays (with Albatross Bank), Salmon Bank (its own area: a special run for the sport fishers), Portland, Ocho Rios, Montego Bay (with Falmouth), Negril. A square belongs to its nearest bank's region (`bank_region`). Each area's rating is the class of its best square (`areas` in `meta.json`); top spots need a score of 0.5, so an area can have a rating but no numbered spot.
 
 Each signal becomes 0–1 by distance (Gaussian falloff, widths in `SIGMA_NM`), then a weighted blend
 (`WEIGHTS`, renormalised over whichever signals are available that day):
@@ -173,7 +173,7 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
 
 ## 7. The live map (web app)
 
-- **Views:** South, Morant, Portland, Ocho Rios, Montego Bay, Negril, Pedro (information only), All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
+- **Views:** South, Morant, Salmon Bank, Portland, Ocho Rios, Montego Bay, Negril, Pedro (information only), All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
 - **Map layers:** plain dark coast by default; detailed map = Esri World Street Map (no key) with OpenStreetMap
   fallback (#46); depth contours on/off (#11); bank pins and weed dots on their own tappable layer (#28).
 - **Header:** "sea data current" (coloured, up to 2 days old) or "awaiting fresh sea data" (#32).
