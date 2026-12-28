@@ -42,6 +42,7 @@ but never changes. It covers **Jamaican waters only**, not the wider Caribbean.
 | `web/manifest.webmanifest` | Installable app (Add to Home Screen). |
 | `apps-script/StrikeLog.gs` | **Copy** of the logging code that runs in the **marine** Apps Script project (see §6). Editing it here changes nothing until it's pasted into that project and redeployed. |
 | `data/releases.json` | Seed/legacy release logs read by the build (live logs come from the Apps Script). |
+| `data/extra-banks.json` | Banks the lab adds itself (the Sea Intelligence list can't be changed from here). Joined to the main list in the build; skipped if the main list gets the same key or name. |
 | `data/coast.geojson`, `tools/make_coast.py` | Coastline for the land mask and map. |
 | `.github/workflows/build.yml` | Build, smoke test, save the track-record snapshot, publish to Pages. |
 
@@ -82,7 +83,7 @@ marine project) after the Sea Intelligence maps update, through `workflow_dispat
 
 | Input | Source | Notes |
 |---|---|---|
-| Banks | `banks.json` from the Sea Intelligence site | Squares more than 35 NM from every bank aren't scored (`BANK_REACH_NM`). |
+| Banks | `banks.json` from the Sea Intelligence site, plus the lab's own in `data/extra-banks.json` | Squares more than 35 NM from every bank aren't scored (`BANK_REACH_NM`). |
 | Chlorophyll front and zooplankton | `chlorophyll-latest.png` (traced: white = front, pink = zooplankton) + `chlorophyll.json` | Image extent fixed by the source site's `composite.py`: −79.5…−74.5 E, 16…20 N. |
 | Convergence lines, temperature breaks | `ocean-features.geojson` from the Sea Intelligence site | |
 | Sea temperature and anomaly | Open-Meteo marine API | Also used for the comfortable range check. |
@@ -91,6 +92,13 @@ marine project) after the Sea Intelligence maps update, through `workflow_dispat
 | Wind, sea, current at banks and top spots | Open-Meteo forecast and marine APIs | `conditions.json`. |
 | Logged strikes, releases, sightings | Marine Apps Script (sheet "Strike grid logs") via `STRIKELOG_URL` + key | Privacy rules in §6. |
 | Coast | Natural Earth 10 m land (cached) | Land mask: no score on land or within 0.5 NM of it. |
+
+**Banks added by the lab (27 Dec 2026):** more water southeast of Morant Cays is scored from this date, so the track
+record's ocean share (the baseline) shifts here.
+- Albatross Bank, 17°40'N 75°42'W: US Sailing Directions (Pub. 147).
+- Salmon Bank, 17°15'N 75°24'W: shallowest point of the rise in the ETOPO depth data (about 32 m), 2.2 NM from an
+  approximate mark the owner was given (17°13.0'N 75°25.0'W). Not yet checked by sounder; correct it when it is.
+- Not added, no confirmed position: 8-Mile Bank ("13 mi. west of Morant Cays") and Decca Ridge.
 
 ---
 
