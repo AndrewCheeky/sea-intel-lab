@@ -86,7 +86,7 @@ marine project) after the Sea Intelligence maps update, through `workflow_dispat
 | Banks | `banks.json` from the Sea Intelligence site, plus the lab's own in `data/extra-banks.json` | Squares more than 35 NM from every bank aren't scored (`BANK_REACH_NM`). |
 | Chlorophyll front and zooplankton | `chlorophyll-latest.png` (traced: white = front, pink = zooplankton) + `chlorophyll.json` | Image extent fixed by the source site's `composite.py`: −79.5…−74.5 E, 16…20 N. |
 | Convergence lines, temperature breaks | `ocean-features.geojson` from the Sea Intelligence site | |
-| Sea temperature and anomaly | Open-Meteo marine API | Also used for the comfortable range check. |
+| Sea temperature and anomaly | Open-Meteo marine API | Also used for the comfortable range check. The free limit is 600 points a minute, so requests are paced (`SST_CHUNK`, `SST_PAUSE_S`), a refusal waits 65 s, and each point's last good reading (`cache/sst-last.json`, kept in `history/depth`) stands in for up to 36 h. |
 | Depth / drop-off | ETOPO 1 arc-minute via NOAA ERDDAP (fetched in 1° bands from two mirrors, cached in `history/depth`) | Fallbacks: Natural Earth 200 m / 1000 m lines, then a hand-drawn south-coast drop-off line (`DROP_FALLBACK`). |
 | Weed (floating algae) | NOAA AOML ERDDAP (AFAI index) | Shown as dots; also feeds confidence. |
 | Wind, sea, current at banks and top spots | Open-Meteo forecast and marine APIs | `conditions.json`. |
@@ -98,6 +98,10 @@ record's ocean share (the baseline) shifts here.
 - Albatross Bank, 17°40'N 75°42'W: US Sailing Directions (Pub. 147).
 - Salmon Bank, 17°15'N 75°24'W: shallowest point of the rise in the ETOPO depth data (about 32 m), 2.2 NM from an
   approximate mark the owner was given (17°13.0'N 75°25.0'W). Not yet checked by sounder; correct it when it is.
+- Pedro Bank is **information only** (`"info": true`; owner's decision, sports fishers don't fish it). Three pins cover
+  its edge: Pedro Cays (17°03'N 77°46'W), southwest edge (16°53'N 78°30'W) and west end (17°20'N 79°00'W); the last two
+  were picked from the depth data. Water nearest an info pin is shaded and has its own view, but is left out of top
+  spots, Today's plan, "Best nearby", the KML and the track record, and doesn't affect how other areas are ranked.
 - Not added, no confirmed position: 8-Mile Bank ("13 mi. west of Morant Cays") and Decca Ridge.
 
 ---
@@ -167,7 +171,7 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
 
 ## 7. The live map (web app)
 
-- **Views:** South, Morant, Portland, North, All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
+- **Views:** South, Morant, Portland, North, Pedro (information only), All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
 - **Map layers:** plain dark coast by default; detailed map = Esri World Street Map (no key) with OpenStreetMap
   fallback (#46); depth contours on/off (#11); bank pins and weed dots on their own tappable layer (#28).
 - **Header:** "sea data current" (coloured, up to 2 days old) or "awaiting fresh sea data" (#32).

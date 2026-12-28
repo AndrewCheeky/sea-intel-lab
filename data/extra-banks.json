@@ -1,4 +1,7 @@
 [
   {"key": "albatross", "name": "Albatross Bank", "lat": 17.6667, "lon": -75.7},
-  {"key": "salmon", "name": "Salmon Bank", "lat": 17.25, "lon": -75.4}
+  {"key": "salmon", "name": "Salmon Bank", "lat": 17.25, "lon": -75.4},
+  {"key": "pedrocays", "name": "Pedro Cays", "lat": 17.05, "lon": -77.7667, "info": true},
+  {"key": "pedrosw", "name": "Pedro southwest edge", "lat": 16.8833, "lon": -78.5, "info": true},
+  {"key": "pedrowest", "name": "Pedro west end", "lat": 17.3333, "lon": -79.0, "info": true}
 ]
