@@ -35,7 +35,7 @@ SIGHT_BONUS = .12          # birds / bait / weed seen recently (fades quickly)
 SIGHT_HALF_LIFE_H = 6
 SIGHTINGS = ('Birds working', 'Bait (surface)', 'Bait (sounder)', 'Fish busting', 'Weedline', 'Debris / log')
 # Reference spots for the "best times" strip (tides and current turns)
-TIME_POINTS = {'south': (17.70, -76.88), 'morant': (17.42, -75.98), 'portland': (18.20, -76.30), 'ocho': (18.48, -77.10), 'mobay': (18.56, -77.90), 'negril': (18.30, -78.48), 'pedro': (16.80, -78.10)}
+TIME_POINTS = {'south': (17.70, -76.88), 'morant': (17.42, -75.98), 'salmon': (17.20, -75.45), 'portland': (18.20, -76.30), 'ocho': (18.48, -77.10), 'mobay': (18.56, -77.90), 'negril': (18.30, -78.48), 'pedro': (16.80, -78.10)}
 COS = math.cos(math.radians(17.7))
 # Map image layout of chlorophyll-latest.png (fixed by the source site's composite.py)
 MAP_EXTENT = (-79.5, -74.5, 16.0, 20.0)
@@ -248,7 +248,7 @@ def read_depth():
 
 
 # Regions for top spots and the track record: a square belongs to the region of its nearest bank
-REGIONS = ['South coast', 'Morant Cays', 'Portland', 'Ocho Rios', 'Montego Bay', 'Negril']
+REGIONS = ['South coast', 'Morant Cays', 'Salmon Bank', 'Portland', 'Ocho Rios', 'Montego Bay', 'Negril']
 BANK_REACH_NM = 35          # squares further than this from every bank are not scored
 INFO_REGION = 'Pedro Bank'  # banks marked "info": shaded on the map, never in top spots, the plan or the track record
 BANKS = []
@@ -259,6 +259,7 @@ def plan_banks(): return [b for b in BANKS if not b.get('info')]
 
 def bank_region(b):
     if b.get('info'): return INFO_REGION
+    if b.get('key') == 'salmon': return 'Salmon Bank'         # a special run for the sport fishers, so its own area
     if b['lat'] < 17.7 and b['lon'] >= -76.3: return 'Morant Cays'
     if b['lat'] >= 17.95 and b['lon'] >= -76.9: return 'Portland'
     if b['lat'] < 17.98 and b['lon'] > -77.7: return 'South coast'

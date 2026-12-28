@@ -29,7 +29,7 @@
   const topMarkers = {};
   const key = (la, lo) => `${Math.floor((la - area.south) / cellDeg)}|${Math.floor((lo - area.west) / cellDeg)}`;
   const CLASSES = [[.9, 'Highest'], [.77, 'High'], [.62, 'Good'], [.47, 'Medium'], [.32, 'Low']];
-  const VIEWS = {south: [[17.45, -77.45], [18.0, -76.25]], morant: [[17.1, -76.4], [17.8, -75.25]], portland: [[17.85, -76.95], [18.75, -75.5]],
+  const VIEWS = {south: [[17.45, -77.45], [18.0, -76.25]], morant: [[17.15, -76.4], [17.85, -75.5]], salmon: [[16.95, -75.8], [17.55, -75.0]], portland: [[17.85, -76.95], [18.75, -75.5]],
                  ocho: [[18.3, -77.45], [18.85, -76.75]], mobay: [[18.35, -78.25], [18.95, -77.35]], negril: [[17.85, -78.95], [18.65, -78.1]], pedro: [[16.6, -79.4], [17.8, -77.25]], all: [[16.6, -79.2], [19.2, -75.2]]};
 
   async function getJSON(u) { const r = await fetch(u, {cache: 'no-cache'}); if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }
@@ -433,7 +433,7 @@
   });
 
   // ---------- best times strip: dawn/dusk and solunar periods (worked out on the phone), tide and current turns (from the build)
-  const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], portland: [18.20, -76.30], ocho: [18.48, -77.10], mobay: [18.56, -77.90], negril: [18.30, -78.48], pedro: [16.80, -78.10], all: [17.70, -76.88]};
+  const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], salmon: [17.20, -75.45], portland: [18.20, -76.30], ocho: [18.48, -77.10], mobay: [18.56, -77.90], negril: [18.30, -78.48], pedro: [16.80, -78.10], all: [17.70, -76.88]};
   let timesData = null, tomorrow = false, BANKLIST = [], showAllTimes = false;
   const hm = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   const hspan = (a, b) => { const x = hm(a), y = hm(b), ax = x.slice(-2), by = y.slice(-2); return (ax === by && /[AP]M/i.test(ax) ? x.slice(0, -3) : x) + '–' + y; };
@@ -442,7 +442,7 @@
     if (!BANKLIST.length) return [17.95, -76.67];
     return [BANKLIST.reduce((t, b) => t + b.lat, 0) / BANKLIST.length, BANKLIST.reduce((t, b) => t + b.lon, 0) / BANKLIST.length];
   }
-  function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'portland', 'ocho', 'mobay', 'negril', 'pedro']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
+  function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'salmon', 'portland', 'ocho', 'mobay', 'negril', 'pedro']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
   // Dawn/dusk windows and the major/minor feeding periods for one local day (island-wide), with Prime marked.
   function feeding(day) {
     const [la, lo] = islandCentre(), mid = new Date(day.getTime() + 432e5);
@@ -533,7 +533,7 @@
 
   // ---------- wind, sea and current (from the build) · weed seen by satellite · how much to trust the picture
   let cond = null;
-  const VIEW_REGION = {south: 'South coast', morant: 'Morant Cays', portland: 'Portland', ocho: 'Ocho Rios', mobay: 'Montego Bay', negril: 'Negril', all: 'South coast'};
+  const VIEW_REGION = {south: 'South coast', morant: 'Morant Cays', salmon: 'Salmon Bank', portland: 'Portland', ocho: 'Ocho Rios', mobay: 'Montego Bay', negril: 'Negril', all: 'South coast'};
   function condIndex() {
     if (!cond) return -1;
     const k = Math.floor((Date.now() - Date.parse(cond.start_utc)) / 36e5);
