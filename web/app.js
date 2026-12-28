@@ -11,7 +11,7 @@
   const ddm = (v, p, n) => { const h = v >= 0 ? p : n; v = Math.abs(v); return `${Math.floor(v)}°${((v % 1) * 60).toFixed(1).padStart(4, '0')}′${h}`; };
   const pos2txt = (la, lo) => `${ddm(la, 'N', 'S')} ${ddm(lo, 'E', 'W')}`;
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
-  const store = {get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)) ?? d; return k === 'sil.view' && v === 'east' ? 'portland' : v; } catch { return d; } },
+  const store = {get(k, d) { try { const v = JSON.parse(localStorage.getItem(k)) ?? d; return k === 'sil.view' && v === 'east' ? 'portland' : k === 'sil.view' && v === 'north' ? 'mobay' : v; } catch { return d; } },
                  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }};
   function toast(msg) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t); setTimeout(() => t.remove(), 2600); }
 
@@ -30,7 +30,7 @@
   const key = (la, lo) => `${Math.floor((la - area.south) / cellDeg)}|${Math.floor((lo - area.west) / cellDeg)}`;
   const CLASSES = [[.9, 'Highest'], [.77, 'High'], [.62, 'Good'], [.47, 'Medium'], [.32, 'Low']];
   const VIEWS = {south: [[17.45, -77.45], [18.0, -76.25]], morant: [[17.1, -76.4], [17.8, -75.25]], portland: [[17.85, -76.95], [18.75, -75.5]],
-                 north: [[18.2, -78.6], [18.8, -76.6]], pedro: [[16.6, -79.4], [17.8, -77.25]], all: [[16.6, -79.2], [19.2, -75.2]]};
+                 ocho: [[18.3, -77.45], [18.85, -76.75]], mobay: [[18.35, -78.25], [18.95, -77.35]], negril: [[17.85, -78.95], [18.65, -78.1]], pedro: [[16.6, -79.4], [17.8, -77.25]], all: [[16.6, -79.2], [19.2, -75.2]]};
 
   async function getJSON(u) { const r = await fetch(u, {cache: 'no-cache'}); if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }
 
@@ -433,7 +433,7 @@
   });
 
   // ---------- best times strip: dawn/dusk and solunar periods (worked out on the phone), tide and current turns (from the build)
-  const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], portland: [18.20, -76.30], north: [18.55, -77.60], pedro: [16.80, -78.10], all: [17.70, -76.88]};
+  const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], portland: [18.20, -76.30], ocho: [18.48, -77.10], mobay: [18.56, -77.90], negril: [18.30, -78.48], pedro: [16.80, -78.10], all: [17.70, -76.88]};
   let timesData = null, tomorrow = false, BANKLIST = [], showAllTimes = false;
   const hm = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   const hspan = (a, b) => { const x = hm(a), y = hm(b), ax = x.slice(-2), by = y.slice(-2); return (ax === by && /[AP]M/i.test(ax) ? x.slice(0, -3) : x) + '–' + y; };
@@ -442,7 +442,7 @@
     if (!BANKLIST.length) return [17.95, -76.67];
     return [BANKLIST.reduce((t, b) => t + b.lat, 0) / BANKLIST.length, BANKLIST.reduce((t, b) => t + b.lon, 0) / BANKLIST.length];
   }
-  function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'portland', 'north', 'pedro']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
+  function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'portland', 'ocho', 'mobay', 'negril', 'pedro']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
   // Dawn/dusk windows and the major/minor feeding periods for one local day (island-wide), with Prime marked.
   function feeding(day) {
     const [la, lo] = islandCentre(), mid = new Date(day.getTime() + 432e5);
@@ -533,7 +533,7 @@
 
   // ---------- wind, sea and current (from the build) · weed seen by satellite · how much to trust the picture
   let cond = null;
-  const VIEW_REGION = {south: 'South coast', morant: 'Morant Cays', portland: 'Portland', north: 'North & west', all: 'South coast'};
+  const VIEW_REGION = {south: 'South coast', morant: 'Morant Cays', portland: 'Portland', ocho: 'Ocho Rios', mobay: 'Montego Bay', negril: 'Negril', all: 'South coast'};
   function condIndex() {
     if (!cond) return -1;
     const k = Math.floor((Date.now() - Date.parse(cond.start_utc)) / 36e5);
@@ -612,7 +612,12 @@
     const viewReg = VIEW_REGION[store.get('sil.view', 'south')] || 'South coast';
     let reg = viewReg;
     if (last) { let bd = 1e9; for (const t of topSpots) { const d = nm(last, [t.lat, t.lon]); if (d < bd) { bd = d; reg = t.region; } } }
-    const spot = topSpots.find(t => t.region === reg && t.rank === 1) || topSpots[0];
+    const spot = topSpots.find(t => t.region === reg && t.rank === 1);
+    if (!spot) {                                               // never show another area's spot as if it were this one's
+      const el = $('plan'); el.hidden = false; el.onclick = null;
+      el.innerHTML = `<span class="k">Today's plan</span><b>${esc(reg)}</b>: no spot stands out here right now.`; return;
+    }
+    const rating = (CLASSES.find(c => spot.score >= c[0]) || [])[1];
     // where
     let where;
     if (last) { const d = nm(last, [spot.lat, spot.lon]); where = d < .5 ? "you're on it" : `${d.toFixed(0)} NM ${compass(bearing(last, [spot.lat, spot.lon]))} of you`; }
@@ -645,7 +650,7 @@
     }
     const c = confData && confData[spot.region];
     const el = $('plan'); el.hidden = false;
-    el.innerHTML = `<span class="k">Today's plan</span><b>${esc(spot.region)} spot ${spot.rank}</b>, ${esc(where)} · <b>${esc(when)}</b>` +
+    el.innerHTML = `<span class="k">Today's plan</span><b>${esc(spot.region)} spot ${spot.rank}</b>${rating ? ` (${rating})` : ''}, ${esc(where)} · <b>${esc(when)}</b>` +
       (seaTxt ? ` · ${esc(seaTxt)}` : '') + (c ? ` · <span class="conf ${c.level}" id="planConf" role="button" title="Why">Picture: ${c.level} ⓘ</span>` : '');
     el.onclick = ev => { if (ev.target.closest('#planConf')) { sheet(el, $('confSheet')); return; } map.setView([spot.lat, spot.lon], Math.max(map.getZoom(), 12)); const m = topMarkers[`${spot.region}|${spot.rank}`]; if (m) m.openPopup(); };
   }

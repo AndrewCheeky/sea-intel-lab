@@ -98,6 +98,8 @@ record's ocean share (the baseline) shifts here.
 - Albatross Bank, 17°40'N 75°42'W: US Sailing Directions (Pub. 147).
 - Salmon Bank, 17°15'N 75°24'W: shallowest point of the rise in the ETOPO depth data (about 32 m), 2.2 NM from an
   approximate mark the owner was given (17°13.0'N 75°25.0'W). Not yet checked by sounder; correct it when it is.
+- Negril (18°18'N 78°22'W) and Ocho Rios (18°25'N 77°07'W): reference pins, like the Mobay and Falmouth ones, so
+  "North & west" could be split into Ocho Rios, Montego Bay and Negril. More water off Negril is scored from this date.
 - Pedro Bank is **information only** (`"info": true`; owner's decision, sports fishers don't fish it). Three pins cover
   its edge: Pedro Cays (17°03'N 77°46'W), southwest edge (16°53'N 78°30'W) and west end (17°20'N 79°00'W); the last two
   were picked from the depth data. Water nearest an info pin is shaded and has its own view, but is left out of top
@@ -108,7 +110,7 @@ record's ocean share (the baseline) shifts here.
 
 ## 5. The score
 
-Grid: area −79.5…−74.5 E, 16…20 N, cell 0.01° (~0.6 NM). Regions: South coast, Morant Cays, Portland, North & west.
+Grid: area −79.5…−74.5 E, 16…20 N, cell 0.01° (~0.6 NM). Regions: South coast, Morant Cays, Portland, Ocho Rios, Montego Bay (with Falmouth), Negril. A square belongs to its nearest bank's region (`bank_region`).
 
 Each signal becomes 0–1 by distance (Gaussian falloff, widths in `SIGMA_NM`), then a weighted blend
 (`WEIGHTS`, renormalised over whichever signals are available that day):
@@ -171,7 +173,7 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
 
 ## 7. The live map (web app)
 
-- **Views:** South, Morant, Portland, North, Pedro (information only), All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
+- **Views:** South, Morant, Portland, Ocho Rios, Montego Bay, Negril, Pedro (information only), All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
 - **Map layers:** plain dark coast by default; detailed map = Esri World Street Map (no key) with OpenStreetMap
   fallback (#46); depth contours on/off (#11); bank pins and weed dots on their own tappable layer (#28).
 - **Header:** "sea data current" (coloured, up to 2 days old) or "awaiting fresh sea data" (#32).
