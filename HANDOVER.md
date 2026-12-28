@@ -136,6 +136,16 @@ and public files don't describe how the score is made (#13).
 - `no_temp`: the same score without sea temperature (#15);
 - `drop_boost`: the daily signals decide and the drop-off only boosts them by up to 30% (`DROP_BOOST`) (#49).
 
+- `trial`: zooplankton reaches 8 NM at half weight, temperature counts once, and the picture is averaged with the last
+  build of each of the two days before (`TRIAL_ZOO`, `trial_day` in the snapshots). Move it to the main score only if the
+  track record shows it does better.
+
+**Day rating:** `strength` (the best 1% of fishing squares before scaling) is saved in every snapshot. After 14 days the
+plan shows Strong / Average / Weak against the last 60 days (`day_rating`).
+
+**Privacy:** the "boats reported fish" note and the per-area track record use shared logs only, because a small area
+would give a private spot away.
+
 **Track record** (`track_record()`): every non-sighting log is scored against the latest snapshot built **before**
 it (within 36 h), never a later one. Reports strikes in High+ and Good+, quiet spots below Good, the share of ocean
 in each class (the baseline to beat), results by region, and the two comparisons. Private logs count in the totals
@@ -178,7 +188,7 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
   fallback (#46); depth contours on/off (#11); bank pins and weed dots on their own tappable layer (#28).
 - **Header:** "sea data current" (coloured, up to 2 days old) or "awaiting fresh sea data" (#32).
 - **Best times strip:** island-wide timetable of major/minor feeding periods, dawn/dusk, tide and current turns;
-  shows what's on, what's next and "Prime", the rest behind "+N more" (#22–#26). Sun and moon are computed on the
+  shows what's on and what's next, marks those at dawn/dusk, the rest behind "+N more" (#22–#26). Sun and moon are computed on the
   phone (`sky.js`); tides and current turns come from `times.json`.
 - **Today's plan card:** best spot, best time, sea conditions and the confidence badge in one card (#27, #29).
 - **Bottom bar:** My boat · Follow · Strike · Birds/bait · More. More: track record, boat code, sharing, share my
@@ -188,6 +198,15 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
 - **Offline:** `sw.js` caches the shell and the data files. **When changing `app.js` or `app.css`, bump the
   `?v=` numbers in `index.html` and `sw.js` and the `CACHE` name (`sil-vNN`)**, or phones keep the old version.
   The page shows "New version ready · tap to refresh" when a new one is installed (#27).
+
+---
+
+- **Plan times:** only feeding periods within fishing hours (5:30 AM to 6 PM) are offered. All times are Jamaica time,
+  whatever the phone is set to. The track record tallies strikes inside feeding periods against chance (`feeding_test`).
+- **Sea notes on the plan:** Rough = seas 2 m, wind 20 kn or gusts 28 kn at any time in that fishing day; Choppy = 1.5 m
+  or 16 kn. These are the lab's own limits, not official warnings.
+- **Picture Poor** takes the area's rating on the plan down one step. The shading isn't changed.
+- **Clear-sky check:** an empty satellite image means it hasn't arrived, so the day before is used.
 
 ---
 

@@ -9,7 +9,7 @@
 <title>Strike Grid (lab)</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="app.css?v=23">
+<link rel="stylesheet" href="app.css?v=24">
 </head>
 <body>
 <header class="top">
@@ -77,20 +77,22 @@
 <div id="confSheet" class="sheet info" hidden>
   <h2>How much to trust today's picture</h2>
   <div id="confList"></div>
-  <p class="small">Fresh, clear satellite views make the shading more reliable. When it says Fair or Poor, trust what you see on the water first.</p>
+  <p class="small">Fresh, clear satellite views make the shading more reliable. When it says Fair or Poor, trust what you see on the water first. A Poor picture takes an area's rating down one step.</p>
 </div>
 
 <div id="info" class="sheet info" hidden>
   <h2>How to read it</h2>
   <div class="legend">
-    <span><i style="background:#8c0040"></i>Highest</span><span><i style="background:#d91a1a"></i>High</span>
-    <span><i style="background:#ff801a"></i>Good</span><span><i style="background:#ffd933"></i>Medium</span>
-    <span><i style="background:#fff266"></i>Low</span>
+    <span><i data-c="Highest" style="background:#8c0040"></i>Highest</span><span><i data-c="High" style="background:#d91a1a"></i>High</span>
+    <span><i data-c="Good" style="background:#ff801a"></i>Good</span><span><i data-c="Medium" style="background:#ffd933"></i>Medium</span>
+    <span><i data-c="Low" style="background:#fff266"></i>Low</span>
   </div>
   <p>Each square is about half a mile across. The darker the square, the more of the things marlin like come together there:
   the drop-off, the line where green water meets blue, temperature breaks and cooler water edges, bait, current lines, and recent catches.
   <b>It's a guide to where to start looking, not a promise of fish.</b></p>
   <p>Red dots are the banks: tap one for wind, sea and current. Grey dots are Pedro Bank, shown for information only. Numbered circles are the best spots in each area. Stars are strikes: green today, blue earlier. Tap a square to see what it has going for it.</p>
+  <p>The darkest squares are the best <b>of that day</b>, so there is always one, even on a slow day. The strong, average or weak day rating compares today with the last few weeks (it starts once two weeks are saved).</p>
+  <p class="small">Feeding times come from the moon. The evidence for them is weak, so treat them as a tie-breaker. Rough and Choppy notes use our own limits (rough: seas 2 m or wind 20 knots), not an official warning. No note doesn't mean it's safe: check the official marine forecast.</p>
   <p id="sources" class="small"></p>
   <p class="small">Experimental. Positions are approximate, so always navigate with your chart and chartplotter.
   Your boat position stays on your phone. Strikes and sightings you log are sent with your boat code. Your exact positions stay private and help make the map more accurate. Other anglers only see what your boat chooses to share (More → Sharing).</p>
@@ -180,6 +182,6 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="sky.js?v=2"></script>
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>

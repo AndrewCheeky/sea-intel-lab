@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const COLORS = {Highest: '#8c0040', High: '#d91a1a', Good: '#ff801a', Medium: '#ffd933', Low: '#fff266'};
-  const OPAC = {Highest: .62, High: .55, Good: .45, Medium: .32, Low: .2};
+  const OPAC = {Highest: .85, High: .78, Good: .7, Medium: .5, Low: .3};
   const $ = id => document.getElementById(id);
   const COS = Math.cos(17.7 * Math.PI / 180);
   const nm = (a, b) => Math.hypot((a[0] - b[0]) * 60, (a[1] - b[1]) * 60 * COS);
@@ -25,6 +25,8 @@
   map.createPane('pins').style.zIndex = 450;
   const pinRenderer = L.svg({pane: 'pins'});
 
+  const JA = 'America/Jamaica';                              // every time shown is Jamaica time, whatever the phone is set to
+  let builtText = '';
   let cells = new Map(), hot = [], meta = {}, area = null, cellDeg = .01, topSpots = [], pubStrikes = [];
   const topMarkers = {};
   const key = (la, lo) => `${Math.floor((la - area.south) / cellDeg)}|${Math.floor((lo - area.west) / cellDeg)}`;
@@ -39,11 +41,13 @@
       getJSON('coast.geojson'), getJSON('grid.json'), getJSON('top-spots.json'),
       getJSON('releases.json').catch(() => []), getJSON('meta.json'), getJSON('banks.json').catch(() => [])]);
     meta = m; area = grid.area; cellDeg = grid.cell;
+    // the legend shows each colour as it looks on the map: the same tint over the same blue
+    document.querySelectorAll('.legend i[data-c]').forEach(i => { const c = i.dataset.c, a = Math.round(OPAC[c] * 255).toString(16).padStart(2, '0'); i.style.background = `linear-gradient(${COLORS[c]}${a}, ${COLORS[c]}${a}), #123a5a`; });
     const built = new Date(m.built_utc);
-    $('built').textContent = `Built ${built.toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'})}` +
+    builtText = `Built ${built.toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: JA})}` +
       // Water colour is normally up to 2 days behind; that still counts as current
       (m.sea_date ? ((Date.now() - Date.parse(m.sea_date + 'T12:00:00Z')) / 864e5 <= 2.6 ? ' · sea data current' : ' · awaiting fresh sea data') : '') +
-      (Date.now() - built > 18 * 3600e3 ? ' · may be out of date' : '');
+      (Date.now() - built > 18 * 3600e3 ? ' · may be out of date' : ''); showBuilt();
     $('sources').textContent = `Updated with the latest sea conditions${m.releases_used ? ` and ${m.releases_used} recent release${m.releases_used === 1 ? '' : 's'}` : ''}.`;
 
     coastLayer = L.geoJSON(coast, {interactive: false, style: tiles ? COAST_OVER_TILES : COAST_PLAIN}).addTo(sea);
@@ -143,7 +147,7 @@
   const delBtn = l => `<br><button class="delLog" data-id="${esc(l.id || '')}" data-time="${esc(l.time)}">Delete this log</button>`;
   function deleteTeamLog(id) {
     const t = store.get('sil.team', null), r = t && t.logs.find(x => x.id === id); if (!r) return;
-    if (!confirm(`Delete the crew's "${r.species}" log from ${new Date(r.date).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit'})}?`)) return;
+    if (!confirm(`Delete the crew's "${r.species}" log from ${new Date(r.date).toLocaleString([], {weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: JA})}?`)) return;
     t.logs = t.logs.filter(x => x.id !== id); store.set('sil.team', t);
     const hidden = store.get(HIDDEN, []); hidden.push('id:' + id); store.set(HIDDEN, hidden.slice(-300));
     const d = store.get(DELS, []).filter(x => typeof x === 'object'); d.push({id, code: curCode()}); store.set(DELS, d);
@@ -151,7 +155,7 @@
   }
   function deleteLog(id, time) {
     const all = store.get(LOGS, []), l = all.find(x => x.code === curCode() && ((id && x.id === id) || x.time === time)); if (!l) return;
-    if (!confirm(`Delete "${l.species}" logged ${new Date(l.time).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}?`)) return;
+    if (!confirm(`Delete "${l.species}" logged ${new Date(l.time).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', timeZone: JA})}?`)) return;
     store.set(LOGS, all.filter(x => x !== l && !(x.id && x.id === l.id)));
     const hidden = store.get(HIDDEN, []); hidden.push(logKey(l.time, l.lat)); if (l.id) hidden.push('id:' + l.id); store.set(HIDDEN, hidden.slice(-300));
     if (l.synced && l.id) { const d = store.get(DELS, []).filter(x => typeof x === 'object'); if (!d.some(x => x.id === l.id)) d.push({id: l.id, code: l.code}); store.set(DELS, d); }
@@ -183,7 +187,7 @@
     logs.forEach(l => {
       if (SIGHT.includes(l.species)) return;                         // sightings have their own symbol
       mineKeys.add(logKey(l.time, l.lat));
-      const pop = `<b>${esc(l.species)}${l.count > 1 ? ' × ' + l.count : ''}</b>${l.wt ? ' · ~' + l.wt + ' lb' : ''}${outcomeOf(l.note) ? ' · ' + esc(outcomeOf(l.note)) : ''}${store.get('sil.boat', '') ? `<br>${esc(store.get('sil.boat', ''))}` : ''}<br>${new Date(l.time).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}<br>${pos2txt(l.lat, l.lon)}` +
+      const pop = `<b>${esc(l.species)}${l.count > 1 ? ' × ' + l.count : ''}</b>${l.wt ? ' · ~' + l.wt + ' lb' : ''}${outcomeOf(l.note) ? ' · ' + esc(outcomeOf(l.note)) : ''}${store.get('sil.boat', '') ? `<br>${esc(store.get('sil.boat', ''))}` : ''}<br>${new Date(l.time).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: JA})}<br>${pos2txt(l.lat, l.lon)}` +
         `${noteText(l.note) ? '<br>' + esc(noteText(l.note)) : ''}<br><small>${l.synced ? 'Sent ✓' : 'Waiting to send'}</small>${delBtn(l)}`;
       (l.count === 0 || l.species === 'No strikes here'
         ? L.circleMarker([l.lat, l.lon], {pane: 'pins', renderer: pinRenderer, radius: 6, color: '#061b33', weight: 2, fillColor: '#9aa5b1', fillOpacity: 1})
@@ -195,13 +199,13 @@
       mineIds.add(r.id); mineKeys.add(logKey(r.date, r.lat));
       L.marker([r.lat, r.lon], {icon: star(isToday(r.date) ? '#2ee66b' : '#3a86ff'), zIndexOffset: 680})
         .bindPopup(`<b>${esc(r.species)}${r.count > 1 ? ' × ' + r.count : ''}</b>${r.wt ? ' · ~' + esc(r.wt) + ' lb' : ''}${outcomeOf(r.note) ? ' · ' + esc(outcomeOf(r.note)) : ''}<br>${esc(boatName)} <small>(crew)</small><br>` +
-          `${new Date(r.date).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}<br>${pos2txt(r.lat, r.lon)}${noteText(r.note) ? '<br>' + esc(noteText(r.note)) : ''}` +
+          `${new Date(r.date).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: JA})}<br>${pos2txt(r.lat, r.lon)}${noteText(r.note) ? '<br>' + esc(noteText(r.note)) : ''}` +
           (capCode() ? `<br><button class="delLog" data-team="1" data-id="${esc(r.id)}">Delete (captain)</button>` : '')).addTo(myLayer);
     }
     for (const r of pubStrikes) {
       const k = logKey(r.date, r.lat); if (mineKeys.has(k) || hidden.has(k) || (r.id && (mineIds.has(r.id) || hidden.has('id:' + r.id)))) continue;
       L.marker([r.lat, r.lon], {icon: star(isToday(r.date) ? '#2ee66b' : '#3a86ff'), zIndexOffset: 650, title: 'Strike ' + r.date.slice(0, 10)})
-        .bindPopup(`<b>${esc(r.note || 'Strike')}</b>${r.boat ? `<br>${esc(r.boat)}` : ''}<br>${new Date(r.date).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}<br>${r.bank ? `Near ${esc(r.bank)} <small>(general area only)</small>` : pos2txt(r.lat, r.lon)}`).addTo(myLayer);
+        .bindPopup(`<b>${esc(r.note || 'Strike')}</b>${r.boat ? `<br>${esc(r.boat)}` : ''}<br>${new Date(r.date).toLocaleString([], {weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: JA})}<br>${r.bank ? `Near ${esc(r.bank)} <small>(general area only)</small>` : pos2txt(r.lat, r.lon)}`).addTo(myLayer);
     }
     const waiting = logs.filter(l => !l.synced).length;   // logs = this boat's only
     $('logCount').textContent = logs.length ? `${logs.length} on this phone${waiting ? ` · ${waiting} waiting to send` : ' · all sent'}` : 'none yet';
@@ -380,11 +384,15 @@
           `High+ ${t.booster.now.strikes_high_plus} vs ${t.booster.booster.strikes_high_plus} · ` +
           `Good+ ${t.booster.now.strikes_good_plus} vs ${t.booster.booster.strikes_good_plus}` +
           (t.booster.quiet ? ` · quiet logs in low squares ${t.booster.now.quiet_below_good} vs ${t.booster.booster.quiet_below_good}` : '') + '</span>' : '') +
+        (t.trial && t.trial.strikes ? `<br><span class="small"><b>Now vs trial version</b> (${t.trial.strikes} strike${t.trial.strikes > 1 ? 's' : ''}): ` +
+          `High+ ${t.trial.now.strikes_high_plus} vs ${t.trial.trial.strikes_high_plus} · Good+ ${t.trial.now.strikes_good_plus} vs ${t.trial.trial.strikes_good_plus}` +
+          (t.trial.quiet ? ` · quiet logs in low squares ${t.trial.now.quiet_below_good} vs ${t.trial.trial.quiet_below_good}` : '') + '</span>' : '') +
+        (t.feeding && t.feeding.strikes >= 10 ? `<br><span class="small"><b>Feeding times</b>: ${t.feeding.in_period} of ${t.feeding.strikes} strikes fell inside them; chance alone would give about ${Math.round(t.feeding.by_chance * t.feeding.strikes)}.</span>` : '') +
         (t.by_region ? '<br><span class="small">' + Object.entries(t.by_region).filter(([, r]) => r.scored).map(([k, r]) => `${esc(k)}: ${r.high_plus} of ${r.scored}`).join(' · ') + '</span>' : '')
       : `Collecting. ${t.snapshots} grid${t.snapshots === 1 ? '' : 's'} saved so far; logs made from now on will be scored against them.` +
         (t.not_scored ? ` ${t.not_scored} earlier log${t.not_scored > 1 ? 's' : ''} not counted.` : '');
     $('trackList').innerHTML = t.entries.slice(-12).reverse().map(e =>
-      `<li>${esc(new Date(e.date).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'}))} · ${esc(e.species)} × ${e.count}${e.wt ? ' · ~' + esc(e.wt) + ' lb' : ''}${e.region ? ' · ' + esc(e.region) : ''} · ` +
+      `<li>${esc(new Date(e.date).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: JA}))} · ${esc(e.species)} × ${e.count}${e.wt ? ' · ~' + esc(e.wt) + ' lb' : ''}${e.region ? ' · ' + esc(e.region) : ''} · ` +
       (e.scored ? `<b>${esc(e.cls)}</b>${e.cls_no_temp && e.cls_no_temp !== e.cls ? ` <span class="small">(without temperature: ${esc(e.cls_no_temp)})</span>` : ''}` : 'not counted') + '</li>').join('');
   }
   $('trackBtn').addEventListener('click', () => { sheet($('trackBtn'), $('track')); loadTrack(); });
@@ -435,7 +443,9 @@
   // ---------- best times strip: dawn/dusk and solunar periods (worked out on the phone), tide and current turns (from the build)
   const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], salmon: [17.20, -75.45], portland: [18.20, -76.30], ocho: [18.48, -77.10], mobay: [18.56, -77.90], negril: [18.30, -78.48], pedro: [16.80, -78.10], all: [17.70, -76.88]};
   let timesData = null, tomorrow = false, BANKLIST = [], showAllTimes = false;
-  const hm = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  const hm = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', timeZone: JA});
+  const jaDay = d => new Date(Math.floor((+d - 5 * 36e5) / 864e5) * 864e5 + 5 * 36e5);      // midnight in Jamaica (UTC-5 all year)
+  const FISH_FROM = 5.5 * 36e5, FISH_TO = 18 * 36e5;         // boats fish from about 5:30 AM to 6 PM
   const hspan = (a, b) => { const x = hm(a), y = hm(b), ax = x.slice(-2), by = y.slice(-2); return (ax === by && /[AP]M/i.test(ax) ? x.slice(0, -3) : x) + '–' + y; };
   // One timetable for the whole island: worked out at the average position of all the banks (they differ by only minutes).
   function islandCentre() {
@@ -443,7 +453,7 @@
     return [BANKLIST.reduce((t, b) => t + b.lat, 0) / BANKLIST.length, BANKLIST.reduce((t, b) => t + b.lon, 0) / BANKLIST.length];
   }
   function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'salmon', 'portland', 'ocho', 'mobay', 'negril', 'pedro']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
-  // Dawn/dusk windows and the major/minor feeding periods for one local day (island-wide), with Prime marked.
+  // Dawn/dusk windows and the major/minor feeding periods for one local day (island-wide), with those at dawn or dusk marked (prime).
   function feeding(day) {
     const [la, lo] = islandCentre(), mid = new Date(day.getTime() + 432e5);
     const sun = Sky.sunTimes(mid, la, lo);
@@ -459,7 +469,7 @@
     return {win, sol};
   }
   function renderTimes() {
-    const now = new Date(), day = new Date(now); day.setHours(0, 0, 0, 0); if (tomorrow) day.setDate(day.getDate() + 1);
+    const now = new Date(), day = new Date(+jaDay(now) + (tomorrow ? 864e5 : 0));
     const end = new Date(day.getTime() + 864e5), mid = new Date(day.getTime() + 432e5);
     const [la, lo] = islandCentre(), ref = last || POINTS[store.get('sil.view', 'south')] || POINTS.south, pk = regionFor(ref[0], ref[1]);
     const {win, sol} = feeding(day);
@@ -478,7 +488,7 @@
     $('chips').innerHTML = items.map((it, k) => {
       if (!show[k]) return '';
       const cls = ['chip', it.kind, it.prime ? 'prime' : '', now >= it.start && now <= it.end ? 'now' : '', it.end < now ? 'past' : ''].join(' ');
-      return `<button class="${cls}" data-k="${k}" title="${esc(it.why)}">${it.prime ? 'Prime · ' : ''}${esc(it.label)}</button>`;
+      return `<button class="${cls}" data-k="${k}" title="${esc(it.why)}">${esc(it.label)}${it.prime && (it.kind === 'major' || it.kind === 'minor') ? ' · dawn/dusk' : ''}</button>`;
     }).join('') + (hidden ? `<button class="chip more" id="chipMore">+${hidden} more</button>` : showAllTimes ? '<button class="chip more" id="chipMore">Show less</button>' : '');
     $('chips').querySelectorAll('button.chip[data-k]').forEach(b => b.addEventListener('click', () => toast(items[+b.dataset.k].why)));
     const mb = $('chipMore'); if (mb) mb.addEventListener('click', () => { showAllTimes = !showAllTimes; renderTimes(); });
@@ -558,7 +568,7 @@
     html += `<br>${esc(condText(p, k))}<table><tr><th></th><th>Wind</th><th>Seas</th><th>Current</th></tr>`;
     for (let h = k; h < Math.min(k + 25, 36); h += 3) {
       const t = new Date(Date.parse(cond.start_utc) + h * 36e5);
-      html += `<tr><th>${t.toLocaleTimeString([], {weekday: h - k >= 12 ? 'short' : undefined, hour: 'numeric'})}</th><td>${p.wind[h] ?? '–'} ${p.wdir[h] != null ? compass(p.wdir[h]) : ''}</td>` +
+      html += `<tr><th>${t.toLocaleTimeString([], {weekday: h - k >= 12 ? 'short' : undefined, hour: 'numeric', timeZone: JA})}</th><td>${p.wind[h] ?? '–'} ${p.wdir[h] != null ? compass(p.wdir[h]) : ''}</td>` +
               `<td>${p.wave[h] != null ? p.wave[h].toFixed(1) + ' m' : '–'}</td><td>${p.cur[h] != null ? p.cur[h].toFixed(1) + ' → ' + compass(p.cdir[h]) : '–'}</td></tr>`;
     }
     return html + '</table><small>Wind from · current running towards · knots</small></div>';
@@ -587,6 +597,7 @@
   let confData = null;
   function renderConf() {
     if (!confData) return;
+    showBuilt();
     const ref = last ? null : VIEW_REGION[store.get('sil.view', 'south')];
     let reg = ref;
     if (last && cond) { const c = nearestCond(last[0], last[1]); reg = c ? (c.kind === 'spot' ? c.name.replace(/ spot \d+$/, '') : null) : null; }
@@ -603,6 +614,32 @@
 
 
   // ---------- Today's plan: one card that pulls the best spot, best time, sea and confidence together
+  // Rough water at any time in the fishing day at this place. Our own limits, not an official warning.
+  function seaWarning(la, lo, day) {
+    const p = nearestCond(la, lo), t0 = cond ? Date.parse(cond.start_utc) : 0; if (!p) return '<span class="rough">No sea forecast: check before you go</span>';
+    let wave = 0, wind = 0, gust = 0, n = 0;
+    for (let k = 0; k < 36; k++) {
+      const t = t0 + k * 36e5; if (t + 36e5 < Date.now() || t < +day + 5 * 36e5 || t > +day + FISH_TO) continue;
+      if (p.wave[k] == null || p.wind[k] == null) continue;
+      n++; wave = Math.max(wave, p.wave[k]); wind = Math.max(wind, p.wind[k]); gust = Math.max(gust, p.gust[k] || 0);
+    }
+    if (!n) return '<span class="rough">No sea forecast: check before you go</span>';
+    if (wave >= 2 || wind >= 20 || gust >= 28) return `<span class="rough">Rough: seas to ${wave.toFixed(1)} m, wind to ${wind} kn</span>`;
+    if (wave >= 1.5 || wind >= 16) return `<span class="choppy">Choppy: seas to ${wave.toFixed(1)} m, wind to ${wind} kn</span>`;
+    return '';
+  }
+  const fishingDay = () => { const d = jaDay(new Date()); return Date.now() < +d + FISH_TO - 18e5 ? d : new Date(+d + 864e5); };
+  const dayTxt = () => meta.day && meta.day.rating ? ` · ${esc(meta.day.rating)} day` : '';
+  // A Poor picture takes the area's rating down one step (the shading itself is not changed).
+  function ratingTxt(cls, reg) {
+    const names = CLASSES.map(c => c[1]), k = names.indexOf(cls), c = confData && confData[reg];
+    if (k < 0 || !c || c.level !== 'Poor') return cls;
+    return k === names.length - 1 ? `${cls}, poor picture` : `${names[k + 1]}, marked down from ${cls}: poor picture`;
+  }
+  function showBuilt() {
+    const reg = VIEW_REGION[store.get('sil.view', 'south')], c = confData && confData[reg];
+    $('built').textContent = builtText.replace('sea data current', c && c.level === 'Poor' ? 'poor satellite picture' : 'sea data current');
+  }
   function renderPlan() {
     if (store.get('sil.view', 'south') === 'pedro') {          // information only: no best spot or plan for Pedro
       const el = $('plan'); el.hidden = false; el.onclick = null;
@@ -615,7 +652,8 @@
     const spot = topSpots.find(t => t.region === reg && t.rank === 1);
     if (!spot) {                                               // never show another area's spot as if it were this one's
       const el = $('plan'); el.hidden = false; el.onclick = null;
-      el.innerHTML = `<span class="k">Today's plan</span><b>${esc(reg)}${meta.areas && meta.areas[reg] ? ` (${esc(meta.areas[reg])})` : ''}</b>: no spot stands out here right now.`; return;
+      const P = POINTS[store.get('sil.view', 'south')] || POINTS.south, w = seaWarning(P[0], P[1], fishingDay());
+      el.innerHTML = `<span class="k">Today's plan</span><b>${esc(reg)}${meta.areas && meta.areas[reg] ? ` (${esc(ratingTxt(meta.areas[reg], reg))})` : ''}</b>: no spot stands out here right now${dayTxt()}${w ? ' · ' + w : ''}`; return;
     }
     const rating = (CLASSES.find(c => spot.score >= c[0]) || [])[1];
     // where
@@ -625,14 +663,15 @@
       let b = null, bd = 1e9; for (const x of BANKLIST) { const d = nm([x.lat, x.lon], [spot.lat, spot.lon]); if (d < bd) { bd = d; b = x; } }
       where = bd < 1 ? `at ${b.name}` : `${bd.toFixed(0)} NM ${compass(bearing([b.lat, b.lon], [spot.lat, spot.lon]))} of ${b.name}`;
     } else where = pos2txt(spot.lat, spot.lon);
-    // when: the next Prime period in the next 18 hours, otherwise the next feeding period
-    const now = new Date(), d0 = new Date(now); d0.setHours(0, 0, 0, 0); const d1 = new Date(d0.getTime() + 864e5);
-    const ahead = [...feeding(d0).sol, ...feeding(d1).sol].filter(e => e.end > now);
+    // when: the next feeding period that falls in fishing hours (dawn or dusk ones first), cut to those hours
+    const now = new Date(), d0 = jaDay(now), d1 = new Date(+d0 + 864e5);
+    const daytime = d => feeding(d).sol.map(e => ({...e, start: new Date(Math.max(+e.start, +d + FISH_FROM)), end: new Date(Math.min(+e.end, +d + FISH_TO))}));
+    const ahead = [...daytime(d0), ...daytime(d1)].filter(e => e.end - Math.max(+e.start, +now) >= 18e5).sort((a, b) => a.start - b.start);
     const best = ahead.find(e => e.prime && e.start - now < 18 * 36e5) || ahead[0];
     let when = '–', at = now;
     if (best) {
       at = best.start > now ? best.start : now;
-      const tag = best.prime ? 'Prime ' : '', kind = best.kind === 'major' ? 'major' : 'minor';
+      const tag = '', kind = best.kind === 'major' ? 'major feeding time' : 'minor feeding time';
       when = best.start <= now ? `${tag}${kind} on now until ${hm(best.end)}` : `${tag}${kind} ${best.start >= d1 ? 'tomorrow ' : ''}${hspan(best.start, best.end)}`;
     }
     // sea at that time
@@ -649,9 +688,9 @@
       }
     }
     const c = confData && confData[spot.region];
-    const el = $('plan'); el.hidden = false;
-    el.innerHTML = `<span class="k">Today's plan</span><b>${esc(spot.region)} spot ${spot.rank}</b>${rating ? ` (${rating})` : ''}, ${esc(where)} · <b>${esc(when)}</b>` +
-      (seaTxt ? ` · ${esc(seaTxt)}` : '') + (c ? ` · <span class="conf ${c.level}" id="planConf" role="button" title="Why">Picture: ${c.level} ⓘ</span>` : '');
+    const el = $('plan'), warn = seaWarning(spot.lat, spot.lon, best ? jaDay(best.start) : fishingDay()); el.hidden = false;
+    el.innerHTML = `<span class="k">Today's plan</span><b>${esc(spot.region)} spot ${spot.rank}</b>${rating ? ` (${esc(ratingTxt(rating, spot.region))})` : ''}, ${esc(where)} · <b>${esc(when)}</b>` +
+      (seaTxt ? ` · ${esc(seaTxt)}` : '') + dayTxt() + (warn ? ` · ${warn}` : '') + (c ? ` · <span class="conf ${c.level}" id="planConf" role="button" title="Why">Picture: ${c.level} ⓘ</span>` : '');
     el.onclick = ev => { if (ev.target.closest('#planConf')) { sheet(el, $('confSheet')); return; } map.setView([spot.lat, spot.lon], Math.max(map.getZoom(), 12)); const m = topMarkers[`${spot.region}|${spot.rank}`]; if (m) m.openPopup(); };
   }
   setInterval(renderPlan, 300000);
