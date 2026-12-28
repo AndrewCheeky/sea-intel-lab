@@ -11,7 +11,7 @@ releases, and writes a relative score for every ~0.6 NM square south of Kingston
 
 The score is a RELATIVE ranking of conditions, not a probability and not a fish forecast.
 """
-import io, json, math, os, re, sys, time, urllib.request, urllib.parse, csv
+import io, json, math, os, re, sys, time, urllib.error, urllib.request, urllib.parse, csv
 from datetime import datetime, timezone
 from pathlib import Path
 import numpy as np
@@ -35,7 +35,7 @@ SIGHT_BONUS = .12          # birds / bait / weed seen recently (fades quickly)
 SIGHT_HALF_LIFE_H = 6
 SIGHTINGS = ('Birds working', 'Bait (surface)', 'Bait (sounder)', 'Fish busting', 'Weedline', 'Debris / log')
 # Reference spots for the "best times" strip (tides and current turns)
-TIME_POINTS = {'south': (17.70, -76.88), 'morant': (17.42, -75.98), 'portland': (18.20, -76.30), 'north': (18.55, -77.60)}
+TIME_POINTS = {'south': (17.70, -76.88), 'morant': (17.42, -75.98), 'portland': (18.20, -76.30), 'north': (18.55, -77.60), 'pedro': (16.80, -78.10)}
 COS = math.cos(math.radians(17.7))
 # Map image layout of chlorophyll-latest.png (fixed by the source site's composite.py)
 MAP_EXTENT = (-79.5, -74.5, 16.0, 20.0)
@@ -47,15 +47,27 @@ DROP_FALLBACK = [(17.85, -76.64), (17.84, -76.72), (17.83, -76.80), (17.80, -76.
 def log(*a): print('[grid]', *a, flush=True)
 
 
+LIMIT_WAIT_S = 65            # Open-Meteo's free limit is per minute, so a refusal clears after about a minute
+limit_waits_left = 5         # per build, so waiting can never use up the build's 20 minutes
+
+
 def fetch(url, timeout=60, tries=3):
+    global limit_waits_left
     last = None
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': 'sea-intel-lab (GitHub Actions)'})
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read()
+        except urllib.error.HTTPError as e:
+            why = e.read(300).decode('utf-8', 'replace') if e.code == 429 else ''
+            last = e; log(f'fetch failed ({i + 1}/{tries}) {url[:120]}: {e} {why}')
+            if i == tries - 1: break
+            if e.code != 429: time.sleep(5 * (i + 1)); continue
+            if re.search('hourly|daily|monthly', why, re.I) or limit_waits_left <= 0: break   # waiting a minute won't help
+            limit_waits_left -= 1; time.sleep(LIMIT_WAIT_S)
         except Exception as e:
-            last = e; log(f'fetch failed ({i + 1}/{tries}) {url}: {e}'); time.sleep(5 * (i + 1))
+            last = e; log(f'fetch failed ({i + 1}/{tries}) {url[:120]}: {e}'); time.sleep(5 * (i + 1))
     raise last
 
 
@@ -134,9 +146,14 @@ def read_feature_lines():
     return out, gj.get('properties', {})
 
 
+SST_CHUNK, SST_PAUSE_S = 150, 18      # Open-Meteo counts every point as a call and allows 600 a minute: this asks for 500
+SST_KEEP_H = 36                       # a point's last good temperature can stand in for this long
+
+
 def read_sst():
-    """Sea surface temperature now (Open-Meteo marine), on a 0.1° grid near the banks, smoothed onto the score grid.
-    Returns (sst °C, anomaly °C = this square minus its surroundings; negative = cooler water)."""
+    """Sea surface temperature now (Open-Meteo marine), on a 0.1° grid near the banks (0.2° around information-only
+    banks), smoothed onto the score grid. If the service refuses, each point's last good reading stands in.
+    Returns (sst °C, anomaly °C = this square minus its surroundings; negative = cooler water, hours old)."""
     from scipy.ndimage import gaussian_filter, distance_transform_edt
     from scipy.interpolate import RegularGridInterpolator
     clat = np.round(np.arange(AREA['south'], AREA['north'] + .001, .1), 2); clon = np.round(np.arange(AREA['west'], AREA['east'] + .001, .1), 2)
@@ -144,27 +161,52 @@ def read_sst():
     want = np.ones(CL.shape, bool)
     if BANKS:
         want = np.zeros(CL.shape, bool)
-        for b in BANKS: want |= nm_between(CL, CO, b['lat'], b['lon']) < BANK_REACH_NM + 8
-    idx = np.argwhere(want)
+        for b in plan_banks(): want |= nm_between(CL, CO, b['lat'], b['lon']) < BANK_REACH_NM + 8
+    main = want.copy(); info = np.zeros(CL.shape, bool)
+    for b in BANKS:
+        if b.get('info'): info |= nm_between(CL, CO, b['lat'], b['lon']) < BANK_REACH_NM + 8
+    info &= ~main
+    ii, jj = np.indices(CL.shape)
+    idx = np.r_[np.argwhere(main), np.argwhere(info & (ii % 2 == 0) & (jj % 2 == 0))]      # fishing waters first
     vals = np.full(CL.shape, np.nan)
+    keep_file = ROOT / 'cache' / 'sst-last.json'            # saved with the depth data in the history branch
+    try: keep = json.loads(keep_file.read_text())
+    except Exception: keep = {}
+    name = lambda i, j: f'{CL[i, j]:.1f},{CO[i, j]:.1f}'
+    now = datetime.now(timezone.utc); fresh = asked = 0
     hour = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:00')
-    for k in range(0, len(idx), 150):
-        chunk = idx[k:k + 150]
+    for k in range(0, len(idx), SST_CHUNK):
+        chunk = idx[k:k + SST_CHUNK]
+        if k: time.sleep(SST_PAUSE_S)
         q = urllib.parse.urlencode({'latitude': ','.join(f'{CL[i, j]:.2f}' for i, j in chunk), 'longitude': ','.join(f'{CO[i, j]:.2f}' for i, j in chunk),
                                     'hourly': 'sea_surface_temperature', 'timezone': 'GMT', 'forecast_days': 1, 'cell_selection': 'sea'})
-        res = json.loads(fetch('https://marine-api.open-meteo.com/v1/marine?' + q, timeout=90))
+        try: res = json.loads(fetch('https://marine-api.open-meteo.com/v1/marine?' + q, timeout=90))
+        except Exception as e: log(f'sea temperature stopped at point {k} of {len(idx)}: {e}'); break
         res = res if isinstance(res, list) else [res]
         for (i, j), r in zip(chunk, res):
             h = r.get('hourly', {}); t = h.get('time', []); v = h.get('sea_surface_temperature', [])
             if not t: continue
             n = t.index(hour) if hour in t else min(len(v) - 1, int(datetime.now(timezone.utc).hour))
-            if v and v[n] is not None: vals[i, j] = float(v[n])
-    if np.isnan(vals).all(): raise ValueError('no sea temperature returned')
+            if v and v[n] is not None: vals[i, j] = float(v[n]); keep[name(i, j)] = [vals[i, j], now.isoformat()]; fresh += 1
+        asked = k + len(chunk)
+    age_h = 0.0
+    for i, j in idx[asked:]:                # the points not reached: use their last good reading
+        old = keep.get(name(i, j))
+        if not old: continue
+        h = (now - parse_time(old[1])).total_seconds() / 3600
+        if h <= SST_KEEP_H: vals[i, j] = old[0]; age_h = max(age_h, h)
+    if (~np.isnan(vals[main])).mean() < .6: raise ValueError('too little sea temperature returned')
+    if fresh: keep_file.parent.mkdir(exist_ok=True); keep_file.write_text(json.dumps(keep, separators=(',', ':')))
+    log(f'sea temperature: {fresh} new readings of {len(idx)} points, oldest used {age_h:.1f} h')
+    if info.any() and (~np.isnan(vals)).sum() > 3:       # between the wider-spaced information-only points
+        from scipy.interpolate import griddata
+        got = ~np.isnan(vals); gap = info & ~got
+        vals[gap] = griddata(np.argwhere(got), vals[got], np.argwhere(gap), method='linear')
     holes = np.isnan(vals)                               # fill gaps (land, far water) with the nearest value
     _, (ii, jj) = distance_transform_edt(holes, return_indices=True); filled = vals[ii, jj]
     fine = RegularGridInterpolator((clat, clon), filled, bounds_error=False, fill_value=None)(np.c_[GLAT.ravel(), GLON.ravel()]).reshape(GLAT.shape)
     anomaly = fine - gaussian_filter(fine, 20)           # vs the water ~12 NM around
-    return fine, anomaly
+    return fine, anomaly, age_h
 
 
 def read_depth():
@@ -208,10 +250,15 @@ def read_depth():
 # Regions for top spots and the track record: a square belongs to the region of its nearest bank
 REGIONS = ['South coast', 'Morant Cays', 'Portland', 'North & west']
 BANK_REACH_NM = 35          # squares further than this from every bank are not scored
+INFO_REGION = 'Pedro Bank'  # banks marked "info": shaded on the map, never in top spots, the plan or the track record
 BANKS = []
 
 
+def plan_banks(): return [b for b in BANKS if not b.get('info')]
+
+
 def bank_region(b):
+    if b.get('info'): return INFO_REGION
     if b['lat'] < 17.7 and b['lon'] >= -76.3: return 'Morant Cays'
     if b['lat'] >= 17.95 and b['lon'] >= -76.9: return 'Portland'
     if b['lat'] < 17.98 and b['lon'] > -77.7: return 'South coast'
@@ -381,9 +428,9 @@ def main():
     d_conv = dist_to_lines(conv) if conv else np.full(GLAT.shape, 999.0)
     d_temp = dist_to_lines(breaks) if breaks else np.full(GLAT.shape, 999.0)
     try:
-        sst, sst_anom = read_sst(); sources['sea temperature'] = 'Open-Meteo marine'
+        sst, sst_anom, sst_age = read_sst(); sources['sea temperature'] = 'Open-Meteo marine' + (f', partly up to {sst_age:.0f} h old' if sst_age else '')
     except Exception as e:
-        log('sea temperature unavailable:', e); sst = sst_anom = None
+        log('sea temperature unavailable:', e); sst = sst_anom = None; sst_age = 0
     # depth / drop-off
     depth = None
     try:
@@ -461,7 +508,11 @@ def main():
     if BANKS:                                               # only the waters around the banks
         mask |= dist_to_points([(b['lat'], b['lon']) for b in BANKS]) > BANK_REACH_NM
     score[mask] = 0; alt[mask] = 0; boost[mask] = 0
-    score = score / max(score.max(), 1e-6); alt = alt / max(alt.max(), 1e-6); boost = boost / max(boost.max(), 1e-6)
+    # Information-only water (nearest bank is Pedro) is measured against the best fishing-area square, so it never moves the others
+    pts = lambda bs: dist_to_points([(b['lat'], b['lon']) for b in bs])
+    info = (pts([b for b in BANKS if b.get('info')]) < pts(plan_banks())) & ~mask
+    scale = lambda a: np.minimum(a / max(a[~info].max(), 1e-6), 1)
+    score, alt, boost = scale(score), scale(alt), scale(boost)
 
     classes = [(.9, 'Highest'), (.77, 'High'), (.62, 'Good'), (.47, 'Medium'), (.32, 'Low')]
     feats = []
@@ -485,8 +536,8 @@ def main():
                          q10(d_front[i, j]) if white is not None else -1, q10(d_zoo[i, j]) if pink is not None else -1,
                          q10(d_conv[i, j]) if conv else -1, q10(d_rel[i, j]) if rel else -1,
                          q10(d_temp[i, j]) if breaks else -1, int(round(float(cool[i, j]) * 100)),
-                         q10(d_sight[i, j]) if sightings else -1])
-            if v < .62: continue                     # the KML keeps Good and better only (file size)
+                         q10(d_sight[i, j]) if sightings else -1] + ([1] if info[i, j] else []))      # 13th value: information only
+            if v < .62 or info[i, j]: continue                     # the KML keeps Good and better only (file size)
             feats.append({'type': 'Feature', 'properties': dict(score=round(v, 3), cls=cls, lat=la, lon=lo, **why),
                           'geometry': {'type': 'Polygon', 'coordinates': [[[round(lo - h, 5), round(la - h, 5)], [round(lo + h, 5), round(la - h, 5)],
                                                                             [round(lo + h, 5), round(la + h, 5)], [round(lo - h, 5), round(la + h, 5)],
@@ -498,6 +549,7 @@ def main():
         la, lo = float(GLAT[i, j]), float(GLON[i, j])
         if score[i, j] < .5: break
         if i < 2 or j < 2 or i >= score.shape[0] - 2 or j >= score.shape[1] - 2: continue   # skip the area's edges
+        if info[i, j]: continue
         reg = region_of(la, lo)
         if per.get(reg, 0) >= 3: continue
         if all(nm_between(la, lo, t['lat'], t['lon']) > 3.0 for t in top):
@@ -565,10 +617,11 @@ def main():
     clear = {}
     try: _, clear = read_clear_sky(depth)
     except Exception as e: log('clear sky unavailable:', e)
-    conf = confidence(chl_meta, clear, sst is not None, logs)
+    conf = confidence(chl_meta, clear, sst is not None, logs, sst_age)
     log('confidence:', {k: v['level'] for k, v in conf.items()})
     (OUT / 'confidence.json').write_text(json.dumps(conf, indent=1))
     # this build's grid, kept for the track record (scores ×1000 for every shaded square)
+    score[info] = 0; alt[info] = 0; boost[info] = 0         # information-only water stays out of the track record
     ocean = int(np.count_nonzero(score > 0))
     shaded = [[int(i), int(j), int(round(float(score[i, j]) * 1000))] for i, j in zip(*np.nonzero(score >= .32))]
     shaded_alt = [[int(i), int(j), int(round(float(alt[i, j]) * 1000))] for i, j in zip(*np.nonzero(alt >= .32))]
@@ -691,7 +744,7 @@ def read_clear_sky(depth):
 
 
 # ---------------- how much to trust the picture in each area
-def confidence(chl_meta, clear, have_sst, logs):
+def confidence(chl_meta, clear, have_sst, logs, sst_age=0):
     today = datetime.now(timezone.utc).date()
     try: age = (today - datetime.strptime(chl_meta['observation_date'], '%Y-%m-%d').date()).days
     except Exception: age = None
@@ -709,6 +762,7 @@ def confidence(chl_meta, clear, have_sst, logs):
             elif c < .4: pts -= 1; why.append('Cloud hid much of this area from the satellites')
             else: why.append('Satellites had a clear view')
         if not have_sst: pts -= 1; why.append('Water temperature is missing this update')
+        elif sst_age: why.append(f'Some water temperatures are up to {math.ceil(sst_age)} hours old')
         recent = [r for r in logs if region_of(r['lat'], r['lon']) == reg and 0 <= (now - r['when']).total_seconds() < 24 * 3600 and r['species'] != 'No strikes here']
         if recent: pts += 1; why.append('Boats reported fish or bait here in the last day')
         if age is not None and age < 3 and not any('missing' in w or 'Cloud' in w for w in why): why.insert(0, 'Fresh water colour data')
@@ -739,6 +793,8 @@ def track_record(logs):
         e = dict(date=r['when'].strftime('%Y-%m-%dT%H:%MZ'), species=r['species'], count=r['count'], strike=is_strike(r), region=region_of(r['lat'], r['lon']),
                  public=shared_exact(r) or shared_bank(r))
         if r.get('wt'): e['wt'] = r['wt']
+        if e['region'] == INFO_REGION:
+            e['scored'] = False; e['why'] = 'information-only area'; entries.append(e); continue
         if not before:
             e['scored'] = False; entries.append(e); continue
         s = before[-1]; A = s['area']
@@ -815,6 +871,7 @@ def turning_points(times, vals, kind_hi, kind_lo):
 def build_times():
     out = {}
     for name, (la, lo) in TIME_POINTS.items():
+        time.sleep(1)
         q = urllib.parse.urlencode({'latitude': la, 'longitude': lo, 'hourly': 'sea_level_height_msl,ocean_current_velocity,ocean_current_direction',
                                     'timezone': 'GMT', 'forecast_days': 3, 'past_days': 1, 'cell_selection': 'sea'})
         h = json.loads(fetch('https://marine-api.open-meteo.com/v1/marine?' + q, timeout=60))['hourly']

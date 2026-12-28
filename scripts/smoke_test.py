@@ -85,6 +85,11 @@ async def main():
         print('strike with GPS opens the form:', gps_ok)
         here = await pg.inner_text('#here'); best = await pg.inner_text('#best')
         await pg.screenshot(path=f'{root}/../smoke.png')
+        await pg.select_option('#areaSel', 'pedro'); await pg.wait_for_timeout(500)
+        pedro_plan = await pg.inner_text('#plan'); print('Pedro view:', pedro_plan)
+        assert 'information only' in pedro_plan and ' spot ' not in pedro_plan, 'Pedro Bank must not show a fishing plan'
+        assert not await pg.evaluate("[...document.querySelectorAll('.spot')].some(e => (e.title || '').includes('Pedro'))"), 'Pedro Bank must not have top spots'
+        await pg.select_option('#areaSel', 'south'); await pg.wait_for_timeout(300)
         print('plan with boat:', await pg.inner_text('#plan'))
         print(f'built: {built}\nlayers: {squares}  top spots: {spots}\nboat square: {here}  best nearby: {best}\nerrors: {errs}')
         await b.close()

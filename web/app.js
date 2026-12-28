@@ -30,7 +30,7 @@
   const key = (la, lo) => `${Math.floor((la - area.south) / cellDeg)}|${Math.floor((lo - area.west) / cellDeg)}`;
   const CLASSES = [[.9, 'Highest'], [.77, 'High'], [.62, 'Good'], [.47, 'Medium'], [.32, 'Low']];
   const VIEWS = {south: [[17.45, -77.45], [18.0, -76.25]], morant: [[17.1, -76.4], [17.8, -75.25]], portland: [[17.85, -76.95], [18.75, -75.5]],
-                 north: [[18.2, -78.6], [18.8, -76.6]], all: [[16.6, -78.9], [19.2, -75.2]]};
+                 north: [[18.2, -78.6], [18.8, -76.6]], pedro: [[16.6, -79.4], [17.8, -77.25]], all: [[16.6, -79.2], [19.2, -75.2]]};
 
   async function getJSON(u) { const r = await fetch(u, {cache: 'no-cache'}); if (!r.ok) throw Error(u + ' ' + r.status); return r.json(); }
 
@@ -50,15 +50,15 @@
     const canvas = L.canvas({padding: .3});
     const n = v => v < 0 ? null : v / 10;
     for (const r of grid.rows) {
-      const [i, j, s1000, depth, drop, front, zoo, conv, rel, temp = -1, cool = 0, sight = -1] = r, score = s1000 / 1000;
+      const [i, j, s1000, depth, drop, front, zoo, conv, rel, temp = -1, cool = 0, sight = -1, info = 0] = r, score = s1000 / 1000;
       const la = area.south + (i + .5) * cellDeg, lo = area.west + (j + .5) * cellDeg;
       const p = {score, cls: CLASSES.find(c => score >= c[0])[1], lat: la, lon: lo, depth_m: depth < 0 ? null : depth, drop: drop / 100,
-                 front_nm: n(front), zoo_nm: n(zoo), conv_nm: n(conv), release_nm: n(rel), temp_nm: n(temp), cool: cool / 100, sight_nm: n(sight)};
-      cells.set(`${i}|${j}`, p); if (score >= .77) hot.push(p);
+                 front_nm: n(front), zoo_nm: n(zoo), conv_nm: n(conv), release_nm: n(rel), temp_nm: n(temp), cool: cool / 100, sight_nm: n(sight), info};
+      cells.set(`${i}|${j}`, p); if (score >= .77 && !info) hot.push(p);
       L.rectangle([[la - cellDeg / 2, lo - cellDeg / 2], [la + cellDeg / 2, lo + cellDeg / 2]],
         {renderer: canvas, stroke: false, fillColor: COLORS[p.cls], fillOpacity: OPAC[p.cls]}).on('click', ev => L.popup().setLatLng(ev.latlng).setContent(explain(p)).openOn(map)).addTo(sea);
     }
-    banks.forEach(b => L.circleMarker([b.lat, b.lon], {pane: 'pins', renderer: pinRenderer, radius: 5, color: '#fff', weight: 1.5, fillColor: '#e8475f', fillOpacity: 1})
+    banks.forEach(b => L.circleMarker([b.lat, b.lon], {pane: 'pins', renderer: pinRenderer, radius: 5, color: '#fff', weight: 1.5, fillColor: b.info ? '#8fa3b8' : '#e8475f', fillOpacity: 1})
       .bindPopup(() => bankPopup(b), {maxWidth: 300}).addTo(sea));
     pubStrikes = rel; drawMyLogs();
     topSpots = top;
@@ -80,7 +80,7 @@
     if (near(p.release_nm, 3)) r.push('Recent catch nearby');
     if (near(p.sight_nm, 2)) r.push('Birds or bait seen nearby recently');
     if (!r.length) r.push('Not much going for it today');
-    return `<b>${p.cls}</b><br>${pos2txt(p.lat, p.lon)}<br><small>${r.join('<br>')}</small>`;
+    return `<b>${p.cls}</b><br>${pos2txt(p.lat, p.lon)}<br><small>${r.join('<br>')}${p.info ? '<br><i>Pedro Bank: for information only</i>' : ''}</small>`;
   }
 
   // ---------- boat
@@ -433,7 +433,7 @@
   });
 
   // ---------- best times strip: dawn/dusk and solunar periods (worked out on the phone), tide and current turns (from the build)
-  const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], portland: [18.20, -76.30], north: [18.55, -77.60], all: [17.70, -76.88]};
+  const POINTS = {south: [17.70, -76.88], morant: [17.42, -75.98], portland: [18.20, -76.30], north: [18.55, -77.60], pedro: [16.80, -78.10], all: [17.70, -76.88]};
   let timesData = null, tomorrow = false, BANKLIST = [], showAllTimes = false;
   const hm = d => d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
   const hspan = (a, b) => { const x = hm(a), y = hm(b), ax = x.slice(-2), by = y.slice(-2); return (ax === by && /[AP]M/i.test(ax) ? x.slice(0, -3) : x) + '–' + y; };
@@ -442,7 +442,7 @@
     if (!BANKLIST.length) return [17.95, -76.67];
     return [BANKLIST.reduce((t, b) => t + b.lat, 0) / BANKLIST.length, BANKLIST.reduce((t, b) => t + b.lon, 0) / BANKLIST.length];
   }
-  function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'portland', 'north']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
+  function regionFor(la, lo) { let best = 'south', bd = 1e9; for (const k of ['south', 'morant', 'portland', 'north', 'pedro']) { const d = nm([la, lo], POINTS[k]); if (d < bd) { bd = d; best = k; } } return best; }
   // Dawn/dusk windows and the major/minor feeding periods for one local day (island-wide), with Prime marked.
   function feeding(day) {
     const [la, lo] = islandCentre(), mid = new Date(day.getTime() + 432e5);
@@ -485,7 +485,7 @@
   }
   function setDay(t) { tomorrow = t; showAllTimes = false; $('tToday').setAttribute('aria-pressed', !t); $('tTomorrow').setAttribute('aria-pressed', t); renderTimes(); }
   $('tToday').addEventListener('click', () => setDay(false)); $('tTomorrow').addEventListener('click', () => setDay(true));
-  getJSON('banks.json').then(bs => { BANKLIST = bs.filter(b => b.lat != null && b.lon != null); renderTimes(); renderPlan(); }).catch(() => {});
+  getJSON('banks.json').then(bs => { BANKLIST = bs.filter(b => b.lat != null && b.lon != null && !b.info); renderTimes(); renderPlan(); }).catch(() => {});
   getJSON('times.json').then(t => { timesData = t; renderTimes(); }).catch(() => renderTimes());
   setInterval(renderTimes, 300000);
 
@@ -553,7 +553,7 @@
   }
   function bankPopup(b) {
     const k = condIndex(), p = cond && cond.points.find(x => x.kind === 'bank' && x.name === b.name);
-    let html = `<div class="cond"><b>${esc(b.name)}</b>`;
+    let html = `<div class="cond"><b>${esc(b.name)}</b>${b.info ? ' <small>(for information only)</small>' : ''}`;
     if (!p || k < 0) return html + '<br><small>Wind and sea not available yet</small></div>';
     html += `<br>${esc(condText(p, k))}<table><tr><th></th><th>Wind</th><th>Seas</th><th>Current</th></tr>`;
     for (let h = k; h < Math.min(k + 25, 36); h += 3) {
@@ -604,6 +604,10 @@
 
   // ---------- Today's plan: one card that pulls the best spot, best time, sea and confidence together
   function renderPlan() {
+    if (store.get('sil.view', 'south') === 'pedro') {          // information only: no best spot or plan for Pedro
+      const el = $('plan'); el.hidden = false; el.onclick = null;
+      el.innerHTML = '<span class="k">Pedro Bank</span>For information only: sea conditions and shading, no best spots or fishing plan.'; return;
+    }
     if (!topSpots.length) return;
     const viewReg = VIEW_REGION[store.get('sil.view', 'south')] || 'South coast';
     let reg = viewReg;
