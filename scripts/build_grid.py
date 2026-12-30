@@ -596,6 +596,8 @@ def main():
                           'geometry': {'type': 'Polygon', 'coordinates': [[[round(lo - h, 5), round(la - h, 5)], [round(lo + h, 5), round(la - h, 5)],
                                                                             [round(lo + h, 5), round(la + h, 5)], [round(lo - h, 5), round(la + h, 5)],
                                                                             [round(lo - h, 5), round(la - h, 5)]]]}})
+    closed = in_sanctuary(GLAT, GLON)                             # fish sanctuaries: no numbered spots inside
+    log('squares inside fish sanctuaries:', int((closed & (score >= .32)).sum()))
     # top spots: the best 3 squares in each region, at least 3 NM apart
     top, per = [], {}
     for k in np.argsort(-score, axis=None):
@@ -603,7 +605,7 @@ def main():
         la, lo = float(GLAT[i, j]), float(GLON[i, j])
         if score[i, j] < .5: break
         if i < 2 or j < 2 or i >= score.shape[0] - 2 or j >= score.shape[1] - 2: continue   # skip the area's edges
-        if info[i, j]: continue
+        if info[i, j] or closed[i, j]: continue
         reg = region_of(la, lo)
         if per.get(reg, 0) >= 3: continue
         if all(nm_between(la, lo, t['lat'], t['lon']) > 3.0 for t in top):
@@ -621,7 +623,7 @@ def main():
                 note='A guide to where to start looking, not a promise of fish. Not for navigation.')
     # each area's rating = the class of its best square, so an area with no top spot still gets one
     meta['areas'] = {reg: 'Not shaded' for reg in REGIONS}; best = {}
-    for i, j in zip(*np.nonzero((score >= .32) & ~info)):
+    for i, j in zip(*np.nonzero((score >= .32) & ~info & ~closed)):
         reg = region_of(float(GLAT[i, j]), float(GLON[i, j])); best[reg] = max(best.get(reg, 0), float(score[i, j]))
     for reg, v in best.items(): meta['areas'][reg] = next(c for t, c in classes if v >= t)
     meta['day'] = day_rating(strength, past)
@@ -645,6 +647,7 @@ def main():
         pub_rel.append(e)
     (OUT / 'releases.json').write_text(json.dumps(pub_rel, indent=1))
     (OUT / 'meta.json').write_text(json.dumps(meta, indent=1))
+    (OUT / 'protected.geojson').write_text((DATA / 'protected.geojson').read_text())
     (OUT / 'coast.geojson').write_text(json.dumps(coast, separators=(',', ':')))
     if BANKS: (OUT / 'banks.json').write_text(json.dumps(BANKS, indent=1))
     try:
@@ -1005,6 +1008,17 @@ def build_times():
         out[name] = {'tides': tides, 'current': sorted(turns, key=lambda x: x['time']),
                      'tide_range_m': round(max(rng) - min(rng), 2) if rng else None}
     return {'built_utc': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'points': out}
+
+
+# ---------------- protected areas
+def in_sanctuary(lat, lon):
+    """True where a point is inside an outlined fish sanctuary (data/protected.geojson, kind "nofish")."""
+    from matplotlib.path import Path as Shape
+    pts, hit = np.column_stack([lon.ravel(), lat.ravel()]), np.zeros(lat.size, bool)
+    for f in json.loads((DATA / 'protected.geojson').read_text())['features']:
+        if f['properties']['kind'] != 'nofish': continue
+        for poly in f['geometry']['coordinates']: hit |= Shape(poly[0]).contains_points(pts)
+    return hit.reshape(lat.shape)
 
 
 # ---------------- coast

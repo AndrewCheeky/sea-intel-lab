@@ -24,6 +24,8 @@
   // Bank pins and weed dots sit on their own layer above the shaded squares so a tap reaches them.
   map.createPane('pins').style.zIndex = 450;
   const pinRenderer = L.svg({pane: 'pins'});
+  map.createPane('zones').style.zIndex = 420;                // protected areas: over the squares, under the pins
+  map.getPane('zones').style.pointerEvents = 'none';
 
   const JA = 'America/Jamaica';                              // every time shown is Jamaica time, whatever the phone is set to
   let builtText = '';
@@ -67,11 +69,49 @@
     pubStrikes = rel; drawMyLogs();
     topSpots = top;
     top.forEach(t => topMarkers[`${t.region}|${t.rank}`] = L.marker([t.lat, t.lon], {icon: L.divIcon({className: 'spot', html: String(t.rank), iconSize: [26, 26]}), title: `${t.region || ''} top ${t.rank}`, zIndexOffset: 500})
-      .bindPopup(`<b>${esc(t.region || '')} · spot ${t.rank}</b><br>${pos2txt(t.lat, t.lon)}`).addTo(sea));
+      .bindPopup(() => `<b>${esc(t.region || '')} · spot ${t.rank}</b><br>${pos2txt(t.lat, t.lon)}${zoneNote(t.lat, t.lon)}`).addTo(sea));
     renderPlan();
     const v = store.get('sil.view', 'south'); $('areaSel').value = v; map.fitBounds(VIEWS[v] || VIEWS.south);
     drawMyLogs();
   }
+
+  // ---------- protected areas (outlines and sources: tools/make_protected.py)
+  let zones = [];
+  const ZONE_STYLE = {nofish: {color: '#e3b3ff', weight: 2, fillColor: 'url(#zoneHatch)', fillOpacity: 1},
+                      park: {color: '#3df0c8', weight: 2, dashArray: '7 5', fillColor: '#3df0c8', fillOpacity: .16},
+                      other: {color: '#dfe8f0', weight: 1.2, dashArray: '2 5', fillColor: '#dfe8f0', fillOpacity: .07}};
+  const ZONE_ORDER = {nofish: 0, park: 1, other: 2};
+  const inRing = (la, lo, r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > la) !== (r[j][1] > la) && lo < (r[j][0] - r[i][0]) * (la - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c; return c; };
+  const zonesAt = (la, lo) => zones.filter(z => z.polys.some(p => inRing(la, lo, p[0])));     // strictest first
+  function zoneRule(p) {
+    if (p.kind === 'nofish') return 'Fish sanctuary: no fishing';
+    if (p.kind === 'unsure') return 'Fish sanctuary near here: no fishing. We could not confirm its edges, so ask the National Fisheries Authority';
+    if (p.kind === 'park') return p.name.startsWith('Ocho') ? 'Marine park: special rules apply. Check with NEPA before you fish' : 'Marine park: fishing needs written permission from the park manager';
+    return 'Protected area: we found no overall fishing ban, but check the rules with NEPA';
+  }
+  const zoneShort = p => p.kind === 'nofish' ? `${p.name} fish sanctuary: no fishing` : p.kind === 'park' ? `${p.name}: ${p.name.startsWith('Ocho') ? 'check the rules with NEPA' : 'written permission needed'}` : p.name;
+  const zoneHtml = p => `<b>${esc(p.name)}</b><br>${esc(zoneRule(p))}<br><small>${p.note ? esc(p.note) + '<br>' : ''}${p.kind === 'unsure' ? '' : 'Lines are approximate.'}</small>`;
+  const zoneNote = (la, lo) => zonesAt(la, lo).filter(z => z.p.kind !== 'other').slice(0, 1).map(z => `<br><span class="zone ${z.p.kind}">${esc(zoneShort(z.p))}</span>`).join('');
+  const zoneLayer = L.layerGroup();
+  async function loadZones() {
+    let gj; try { gj = await getJSON('protected.geojson'); } catch { $('zonesNote').textContent = 'not available yet'; return; }
+    const r = L.svg({pane: 'zones', padding: .3});
+    zones = gj.features.filter(f => f.geometry.type === 'MultiPolygon').map(f => ({p: f.properties, polys: f.geometry.coordinates})).sort((a, b) => ZONE_ORDER[a.p.kind] - ZONE_ORDER[b.p.kind]);
+    [...zones].reverse().forEach(z => L.polygon(z.polys.map(p => p.map(ring => ring.map(c => [c[1], c[0]]))), {...ZONE_STYLE[z.p.kind], pane: 'zones', renderer: r, interactive: false}).addTo(zoneLayer));
+    gj.features.filter(f => f.geometry.type === 'Point').forEach(f => { const [lo, la] = f.geometry.coordinates;
+      L.marker([la, lo], {icon: L.divIcon({className: 'zonePin', html: '?', iconSize: [22, 22]}), title: f.properties.name + ' fish sanctuary'}).bindPopup(zoneHtml(f.properties)).addTo(zoneLayer); });
+    showZones($('zones').checked); renderPlan();
+  }
+  function showZones(on) { if (on) { zoneLayer.addTo(map); $('zonesNote').textContent = 'fish sanctuaries and marine parks'; } else map.removeLayer(zoneLayer); }
+  $('zones').checked = store.get('sil.zones', true);
+  $('zones').addEventListener('change', e => { store.set('sil.zones', e.target.checked); showZones(e.target.checked); });
+  // A tap on water with no shaded square still says which protected area it is in. Squares, pins and spots answer for themselves.
+  let popAt = 0; map.on('popupopen', () => { popAt = Date.now(); });
+  map.on('click', ev => {
+    if (Date.now() - popAt < 80 || !map.hasLayer(zoneLayer)) return;
+    const la = ev.latlng.lat, lo = ev.latlng.lng; if (area && cells.get(key(la, lo))) return;
+    const z = zonesAt(la, lo)[0]; if (z) L.popup().setLatLng(ev.latlng).setContent(zoneHtml(z.p)).openOn(map);
+  });
 
   function explain(p) {
     const r = [], near = (v, d) => v != null && v <= d;
@@ -84,7 +124,7 @@
     if (near(p.release_nm, 3)) r.push('Recent catch nearby');
     if (near(p.sight_nm, 2)) r.push('Birds or bait seen nearby recently');
     if (!r.length) r.push('Not much going for it today');
-    return `<b>${p.cls}</b><br>${pos2txt(p.lat, p.lon)}<br><small>${r.join('<br>')}${p.info ? '<br><i>Pedro Bank: for information only</i>' : ''}</small>`;
+    return `<b>${p.cls}</b><br>${pos2txt(p.lat, p.lon)}<br><small>${r.join('<br>')}${p.info ? '<br><i>Pedro Bank: for information only</i>' : ''}</small>${zonesAt(p.lat, p.lon).slice(0, 1).map(z => `<br><span class="zone ${z.p.kind}">${esc(zoneShort(z.p))}</span>`).join('')}`;
   }
 
   // ---------- boat
@@ -107,7 +147,10 @@
     $('here').textContent = c ? c.cls : 'Not shaded';
     if (Date.now() - (onPos.planAt || 0) > 30000) { onPos.planAt = Date.now(); renderPlan(); }
     let best = null, bd = 1e9;
-    for (const h of hot) { const d = nm(here, [h.lat, h.lon]); if (d < bd) { bd = d; best = h; } }
+    for (const h of hot) { if (h.shut == null && zones.length) h.shut = zonesAt(h.lat, h.lon).some(z => z.p.kind === 'nofish'); if (h.shut) continue; const d = nm(here, [h.lat, h.lon]); if (d < bd) { bd = d; best = h; } }
+    const zn = zonesAt(la, lo)[0]; $('zoneRow').hidden = !zn;
+    if (zn) $('zoneHere').textContent = zoneShort(zn.p);
+    if ((zn && zn.p.name) !== onPos.zone) { onPos.zone = zn && zn.p.name; if (zn && zn.p.kind !== 'other') toast(zoneShort(zn.p)); }
     const cp = nearestCond(la, lo), ck = condIndex();
     if (cp && ck >= 0) { $('seaRow').hidden = false; $('seaHere').textContent = condText(cp, ck); } else $('seaRow').hidden = true;
     if (!onPos.confDone && confData) { onPos.confDone = true; renderConf(); }
@@ -690,10 +733,11 @@
     const c = confData && confData[spot.region];
     const el = $('plan'), warn = seaWarning(spot.lat, spot.lon, best ? jaDay(best.start) : fishingDay()); el.hidden = false;
     el.innerHTML = `<span class="k">Today's plan</span><b>${esc(spot.region)} spot ${spot.rank}</b>${rating ? ` (${esc(ratingTxt(rating, spot.region))})` : ''}, ${esc(where)} · <b>${esc(when)}</b>` +
-      (seaTxt ? ` · ${esc(seaTxt)}` : '') + dayTxt() + (warn ? ` · ${warn}` : '') + (c ? ` · <span class="conf ${c.level}" id="planConf" role="button" title="Why">Picture: ${c.level} ⓘ</span>` : '');
+      (seaTxt ? ` · ${esc(seaTxt)}` : '') + dayTxt() + (warn ? ` · ${warn}` : '') + zoneNote(spot.lat, spot.lon).replace('<br>', ' · ') + (c ? ` · <span class="conf ${c.level}" id="planConf" role="button" title="Why">Picture: ${c.level} ⓘ</span>` : '');
     el.onclick = ev => { if (ev.target.closest('#planConf')) { sheet(el, $('confSheet')); return; } map.setView([spot.lat, spot.lon], Math.max(map.getZoom(), 12)); const m = topMarkers[`${spot.region}|${spot.rank}`]; if (m) m.openPopup(); };
   }
   setInterval(renderPlan, 300000);
+  loadZones();
 
   // ---------- sheets / tiles
   function sheet(btn, el) { const open = el.hidden; document.querySelectorAll('.sheet').forEach(s => s.hidden = true);
