@@ -85,7 +85,7 @@
   const zonesAt = (la, lo) => zones.filter(z => z.polys.some(p => inRing(la, lo, p[0])));     // strictest first
   function zoneRule(p) {
     if (p.kind === 'nofish') return 'Fish sanctuary: no fishing';
-    if (p.kind === 'unsure') return 'Fish sanctuary near here: no fishing. We could not confirm its edges, so ask the National Fisheries Authority';
+    if (p.kind === 'unsure') return 'Fish sanctuary near here: no fishing';
     if (p.kind === 'park') return p.name.startsWith('Ocho') ? 'Marine park: special rules apply. Check with NEPA before you fish' : 'Marine park: fishing needs written permission from the park manager';
     return 'Protected area: we found no overall fishing ban, but check the rules with NEPA';
   }
