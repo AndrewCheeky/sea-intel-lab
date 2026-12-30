@@ -103,3 +103,14 @@ dialog input,dialog select{display:block;width:100%;margin-top:4px;min-height:44
 .codeRow select{flex:1;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:9px;background:#0b2a4c;color:var(--ink);padding:0 8px;font:600 14px inherit}
 #otherBoat{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 #otherBoat summary{cursor:pointer;color:var(--accent);font-weight:700;font-size:14px;padding:6px 0;min-height:32px}
+
+.zone{display:inline-block;border-radius:4px;padding:0 6px;font-weight:700;font-size:12.5px;background:#e8eef4;color:#1b2b3a}
+.zone.nofish{background:#5b1a99;color:#fff}
+.zone.park{background:#0c6b58;color:#fff}
+.zonePin{background:#5b1a99;border:2px dashed #e3b3ff;border-radius:50%;color:#fff;font:800 12px/18px system-ui;text-align:center;box-sizing:border-box}
+.info h3{margin:12px 0 6px;font-size:15px}
+.legend .zk{box-sizing:border-box;width:20px;height:14px;font:800 10px/11px system-ui;font-style:normal;text-align:center}
+.zk.nofish{border:2px solid #e3b3ff;background:repeating-linear-gradient(135deg,#c98bff 0 3px,#4a3480 3px 6px)}
+.zk.park{border:2px dashed #3df0c8;background:#1a5768}
+.zk.other{border:1px dotted #dfe8f0;background:#24496a}
+.zk.unsure{border:1px dashed #e3b3ff;background:#5b1a99;color:#fff}

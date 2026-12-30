@@ -19,6 +19,9 @@ async def main():
         built = await pg.inner_text('#built')
         squares = await pg.evaluate("document.querySelectorAll('.leaflet-overlay-pane canvas').length")
         spots = await pg.evaluate("document.querySelectorAll('.spot').length")
+        z = await pg.evaluate("[document.querySelectorAll('.leaflet-zones-pane path').length, document.querySelectorAll('.zonePin').length, document.getElementById('zones').checked]")
+        print('protected areas drawn, pins, on:', z)
+        assert z[0] >= 19 and z[1] >= 5 and z[2], 'protected areas are missing from the map'
         await pg.click('#moreBtn'); await pg.click('#contours'); await pg.wait_for_timeout(1200)
         labels = await pg.evaluate("document.querySelectorAll('.dlabel').length")
         print(f'depth labels shown: {labels}')

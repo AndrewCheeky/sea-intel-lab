@@ -3,7 +3,7 @@
 The full picture of the lab (the marlin "strike grid" live map), for anyone picking up development. Keep this file
 current: when a change alters how something works, update the matching section in the same pull request.
 
-Last full review: 27 December 2026 (state of `main` after change #56).
+Last full review: 27 December 2026 (state of `main` after change #56). Protected areas added 30 December 2026.
 
 ---
 
@@ -43,6 +43,7 @@ but never changes. It covers **Jamaican waters only**, not the wider Caribbean.
 | `apps-script/StrikeLog.gs` | **Copy** of the logging code that runs in the **marine** Apps Script project (see §6). Editing it here changes nothing until it's pasted into that project and redeployed. |
 | `data/releases.json` | Seed/legacy release logs read by the build (live logs come from the Apps Script). |
 | `data/extra-banks.json` | Banks the lab adds itself (the Sea Intelligence list can't be changed from here). Joined to the main list in the build; skipped if the main list gets the same key or name. |
+| `data/protected.geojson`, `tools/make_protected.py` | Marine protected areas shaded on the map. Edit the points in the script, run it (it prints each area's size against the official one), and commit both. Never edit the geojson by hand. |
 | `data/coast.geojson`, `tools/make_coast.py` | Coastline for the land mask and map. |
 | `.github/workflows/build.yml` | Build, smoke test, save the track-record snapshot, publish to Pages. |
 
@@ -105,6 +106,28 @@ record's ocean share (the baseline) shifts here.
   were picked from the depth data. Water nearest an info pin is shaded and has its own view, but is left out of top
   spots, Today's plan, "Best nearby", the KML and the track record, and doesn't affect how other areas are ranked.
 - Not added, no confirmed position: 8-Mile Bank ("13 mi. west of Morant Cays") and Decca Ridge.
+
+**Protected areas (checked 30 Dec 2026).** Legal information for guidance only; the page tells people to check with the NFA or NEPA.
+
+- *Fish sanctuaries* (Special Fishery Conservation Areas, no fishing except under licence and the Minister's directions). The 2026
+  Overarching Policy for Jamaica's Protected Areas System (Appendix V) lists 20.
+  - Nine drawn from the points in the 2012 Regulations (https://faolex.fao.org/docs/pdf/jam167437.pdf), shore side from the government's 2011
+    parish map: South West Cay, Bluefields Bay, Discovery Bay, Galleon (St Elizabeth), Montego Bay Point, Oracabessa Bay, Orange Bay,
+    Sandals Boscobel, Sandals Whitehouse. Sizes match the official ones within 10%, except South West Cay (14% smaller than the official figure).
+  - Sandals Whitehouse: the printed law puts points C and D at 19°N 78°W (open sea). Corrected to 18° and 77°, which fits the size.
+  - Galleon Harbour, Salt Harbour, Three Bays: government map layer "Sanctuaries_in_PBPA", which agrees with the 2012 points.
+  - Bogue Islands Lagoon: the law gives words only; NEPA's outline is used and is about half the official size, so the popup says to treat the
+    whole lagoon as closed.
+  - Edges not found, so shown as a "?" pin and never outlined: East Portland, White River, Lucea Harbour, Grange Pen, Port Morant (Bowden).
+    Pins are approximate. Boscobel East and West (2016) are only mentioned in the Boscobel note. The NFA should have the gazetted points for all of these.
+- *Marine parks* (NEPA's map layer "Jamaica_Protected_Areas", checked against the park orders): Montego Bay (1992), Negril (1998), Ocho Rios (1999,
+  out to the 1,000 m line). The 1992 Marine Parks Regulations, reg. 8, ban fishing in a marine park without the park manager's written permission.
+  Ocho Rios was declared as a protected area rather than a marine park, so whether that rule applies there isn't settled: the page says to check with NEPA.
+- *Other protected areas*, no overall fishing ban found: Pedro Cays (2023), Portland Bight (1999), Palisadoes and Port Royal (1998). Black River (2021) is
+  nearly all land and swamp, so it isn't drawn. Nothing was found for Morant Cays.
+- NEPA's outlines are simplified slightly to keep the file small; sizes stay within 0.5%. NEPA asks that its shapes not be distorted, so don't redraw them.
+- Effect on the build: fish sanctuaries are left out of numbered spots, area ratings and "Best nearby" (no shaded squares fell inside one when this was
+  added). Marine parks are **not** left out; the plan, spots and squares carry a warning instead. Scores, weights and thresholds are unchanged.
 
 ---
 
@@ -185,7 +208,7 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
 
 - **Views:** South, Morant, Salmon Bank, Portland, Ocho Rios, Montego Bay, Negril, Pedro (information only), All (`VIEWS` in `app.js`); Morant Cays and Portland are separate (#31).
 - **Map layers:** plain dark coast by default; detailed map = Esri World Street Map (no key) with OpenStreetMap
-  fallback (#46); depth contours on/off (#11); bank pins and weed dots on their own tappable layer (#28).
+  fallback (#46); depth contours on/off (#11); protected areas on/off, on by default (`zones` in `app.js`; own map pane, taps pass through to the squares); bank pins and weed dots on their own tappable layer (#28).
 - **Header:** "sea data current" (coloured, up to 2 days old) or "awaiting fresh sea data" (#32).
 - **Best times strip:** island-wide timetable of major/minor feeding periods, dawn/dusk, tide and current turns;
   shows what's on and what's next, marks those at dawn/dusk, the rest behind "+N more" (#22–#26). Sun and moon are computed on the
@@ -194,7 +217,7 @@ marine.islandsoutside.com), moved there from Wx-Exercise5day (#19). The app send
 - **Bottom bar:** My boat · Follow · Strike · Birds/bait · More. More: track record, boat code, sharing, share my
   logs as text (KML/GPX downloads removed, #30).
 - **Phone storage keys** (`localStorage`, prefix `sil.`): arrows, boat, btype, caps, code, contours, deletes, dev,
-  hidden, logs, share, team, tiles, view, weed. Logs queue on the phone and send when there's signal.
+  hidden, logs, share, team, tiles, view, weed, zones. Logs queue on the phone and send when there's signal.
 - **Offline:** `sw.js` caches the shell and the data files. **When changing `app.js` or `app.css`, bump the
   `?v=` numbers in `index.html` and `sw.js` and the `CACHE` name (`sil-vNN`)**, or phones keep the old version.
   The page shows "New version ready · tap to refresh" when a new one is installed (#27).

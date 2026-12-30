@@ -9,7 +9,7 @@
 <title>Strike Grid (lab)</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="app.css?v=24">
+<link rel="stylesheet" href="app.css?v=25">
 </head>
 <body>
 <header class="top">
@@ -42,6 +42,7 @@
   <div><span class="k">You</span> <b id="pos">–</b></div>
   <div><span class="k">Square</span> <b id="here">–</b></div>
   <div><span class="k">Best nearby</span> <b id="best">–</b></div>
+  <div class="wide" id="zoneRow" hidden><span class="k">Protected area</span> <b id="zoneHere">–</b></div>
   <div class="wide" id="seaRow" hidden><span class="k">Sea here</span> <b id="seaHere">–</b></div>
 </section>
 
@@ -53,8 +54,11 @@
   <button id="moreBtn" aria-expanded="false">More</button>
 </nav>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><pattern id="zoneHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#a64dff" fill-opacity=".28"/><rect width="3" height="8" fill="#c98bff" fill-opacity=".85"/></pattern></defs></svg>
+
 <div id="more" class="sheet" hidden>
   <div class="grp">Map layers</div>
+  <label class="row"><input type="checkbox" id="zones"> Protected areas <small id="zonesNote">fish sanctuaries and marine parks</small></label>
   <label class="row"><input type="checkbox" id="contours"> Depth lines <small>200 m = edge of the shelf</small></label>
   <label class="row"><input type="checkbox" id="curArrows"> Current arrows <small>which way the water is running</small></label>
   <label class="row"><input type="checkbox" id="weedLayer"> Weed seen by satellite <small id="weedDate">last 3 days</small></label>
@@ -91,6 +95,12 @@
   the drop-off, the line where green water meets blue, temperature breaks and cooler water edges, bait, current lines, and recent catches.
   <b>It's a guide to where to start looking, not a promise of fish.</b></p>
   <p>Red dots are the banks: tap one for wind, sea and current. Grey dots are Pedro Bank, shown for information only. Numbered circles are the best spots in each area. Stars are strikes: green today, blue earlier. Tap a square to see what it has going for it.</p>
+  <h3>Protected areas</h3>
+  <div class="legend zoneKey">
+    <span><i class="zk nofish"></i>Fish sanctuary: no fishing</span><span><i class="zk park"></i>Marine park: permission or special rules</span>
+    <span><i class="zk other"></i>Other protected area: check the rules</span><span><i class="zk unsure">?</i>Sanctuary, edges not confirmed</span>
+  </div>
+  <p class="small">Drawn from the 2012 fish sanctuary law and government maps, checked 30 December 2026. The lines are approximate and new areas can be added, so they are not proof of where you may fish. If you are near one, check with the National Fisheries Authority (876-948-9014) or NEPA. Numbered spots are never put inside the fish sanctuaries outlined here, but they can fall inside a marine park, and the plan tells you when one does.</p>
   <p>The darkest squares are the best <b>of that day</b>, so there is always one, even on a slow day. The strong, average or weak day rating compares today with the last few weeks (it starts once two weeks are saved).</p>
   <p class="small">Feeding times come from the moon. The evidence for them is weak, so treat them as a tie-breaker. Rough and Choppy notes use our own limits (rough: seas 2 m or wind 20 knots), not an official warning. No note doesn't mean it's safe: check the official marine forecast.</p>
   <p id="sources" class="small"></p>
@@ -182,6 +192,6 @@
 
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="sky.js?v=2"></script>
-<script src="app.js?v=46"></script>
+<script src="app.js?v=47"></script>
 </body>
 </html>
