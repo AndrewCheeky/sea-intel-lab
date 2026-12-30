@@ -102,7 +102,7 @@
       L.marker([la, lo], {icon: L.divIcon({className: 'zonePin', html: '?', iconSize: [22, 22]}), title: f.properties.name + ' fish sanctuary'}).bindPopup(zoneHtml(f.properties)).addTo(zoneLayer); });
     showZones($('zones').checked); renderPlan();
   }
-  function showZones(on) { if (on) { zoneLayer.addTo(map); $('zonesNote').textContent = 'fish sanctuaries and marine parks'; } else map.removeLayer(zoneLayer); }
+  function showZones(on) { if (on) { zoneLayer.addTo(map); $('zonesNote').textContent = 'sanctuaries and parks'; } else map.removeLayer(zoneLayer); }
   $('zones').checked = store.get('sil.zones', true);
   $('zones').addEventListener('change', e => { store.set('sil.zones', e.target.checked); showZones(e.target.checked); });
   // A tap on water with no shaded square still says which protected area it is in. Squares, pins and spots answer for themselves.
