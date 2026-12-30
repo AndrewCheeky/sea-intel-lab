@@ -21,6 +21,7 @@ body{display:flex;flex-direction:column;height:100dvh}
 .sheet .row{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:46px;padding:8px 10px;color:var(--ink);text-decoration:none;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;text-align:left}
 .sheet .row:last-child{border-bottom:0}
 .sheet small{color:var(--muted)}
+#more{max-height:calc(100dvh - 320px);overflow:auto;overscroll-behavior:contain}
 .info{top:70px;bottom:auto;padding:12px 16px;max-height:70dvh;overflow:auto}
 .info h2{margin:2px 0 8px;font-size:17px}
 .legend{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px;font-size:13px}

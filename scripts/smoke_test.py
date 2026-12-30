@@ -22,11 +22,15 @@ async def main():
         z = await pg.evaluate("[document.querySelectorAll('.leaflet-zones-pane path').length, document.querySelectorAll('.zonePin').length, document.getElementById('zones').checked]")
         print('protected areas drawn, pins, on:', z)
         assert z[0] >= 19 and z[1] >= 5 and z[2], 'protected areas are missing from the map'
-        await pg.click('#moreBtn'); await pg.click('#contours'); await pg.wait_for_timeout(1200)
+        await pg.click('#moreBtn')
+        clear = await pg.evaluate("document.getElementById('more').getBoundingClientRect().top >= document.getElementById('plan').getBoundingClientRect().bottom")
+        print('More menu clear of the plan:', clear)
+        await pg.click('#contours'); await pg.wait_for_timeout(1200)
         labels = await pg.evaluate("document.querySelectorAll('.dlabel').length")
         print(f'depth labels shown: {labels}')
         print('times strip:', await pg.inner_text('#chips'))
         print('plan:', await pg.inner_text('#plan'))
+        await pg.evaluate("document.querySelectorAll('.sheet').forEach(s => s.hidden = true)")
         if await pg.query_selector('#planConf'):
             await pg.click('#planConf'); await pg.wait_for_timeout(300)
             print('picture sheet open:', not await pg.evaluate("document.getElementById('confSheet').hidden"))
